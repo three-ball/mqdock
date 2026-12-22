@@ -1,0 +1,49 @@
+# Local demo: EMQX forwards test/device/<id>/telemetry to the Kafka topic cpe.telemetry.
+# Ports open on this machine only. Do not use these settings in production: no passwords, no TLS.
+name: mqdock-demo
+
+services:
+  emqx:
+    image: emqx/emqx:5.10.6
+    ports:
+      - "127.0.0.1:${DEMO_MQTT_PORT:-1883}:1883"
+      - "127.0.0.1:${DEMO_EMQX_UI_PORT:-18083}:18083"
+    volumes:
+      - ./demo/emqx.hocon:/opt/emqx/etc/base.hocon:ro
+    healthcheck:
+      test: ["CMD", "emqx", "ctl", "status"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    depends_on:
+      kafka-topics:
+        condition: service_completed_successfully
+
+  kafka:
+    image: apache/kafka:4.3.2
+    ports:
+      - "127.0.0.1:${DEMO_KAFKA_PORT:-29092}:29092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://localhost:${DEMO_KAFKA_PORT:-29092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  # EMQX checks that the topic exists when it starts, so create it first.
+  kafka-topics:
+    image: apache/kafka:4.3.2
+    command: /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic cpe.telemetry --partitions 3
+    depends_on:
+      kafka:
+        condition: service_healthy

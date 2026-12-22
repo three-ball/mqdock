@@ -1,0 +1,21 @@
+# Loaded as etc/base.hocon. Forwards device telemetry from MQTT to Kafka, keyed by device.
+
+connectors.kafka_producer.demo {
+  bootstrap_hosts = "kafka:9092"
+}
+
+actions.kafka_producer.telemetry {
+  connector = demo
+  parameters {
+    topic = "cpe.telemetry"
+    message {
+      key = "${device}"
+      value = "${payload}"
+    }
+  }
+}
+
+rule_engine.rules.telemetry {
+  sql = """SELECT payload, nth(3, tokens(topic, '/')) AS device FROM "test/device/+/telemetry" """
+  actions = ["kafka_producer:telemetry"]
+}
