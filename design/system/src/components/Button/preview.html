@@ -1,0 +1,5 @@
+<!-- @dsCard group="Điều khiển" height=72 subtitle="Mỗi vùng một nút primary" -->
+<body style="margin:0;padding:16px;background:var(--surface)"><div id="r"></div><script>
+var U=window.MQ,h=React.createElement,row={display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"};
+ReactDOM.createRoot(document.getElementById("r")).render(h("div",{style:row},h(U.Button,{variant:"primary",icon:"ad"},"Add source"),h(U.Button,{icon:"pa"},"Pause"),h(U.Button,{"aria-pressed":true},"Only this message"),h(U.Button,{variant:"danger"},"Delete flow"),h(U.Button,{disabled:true},"Publish message"),h(U.IconButton,{icon:"x",label:"Close"})));
+</script></body>

@@ -1,0 +1,5 @@
+<!-- @dsCard group="Điều khiển" height=120 subtitle="Ô nhập, select, ô tìm" -->
+<body style="margin:0;padding:16px;background:var(--surface)"><div id="r"></div><script>
+var U=window.MQ,h=React.createElement,row={display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"};
+ReactDOM.createRoot(document.getElementById("r")).render(h("div",{style:{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:16,alignItems:"start"}},h(U.Input,{label:"Topic filter",defaultValue:"test/device/+/state",hint:"+ matches one level, # matches the rest"}),h(U.Input,{label:"Name",defaultValue:"kafka-dev",error:"A connection with this name already exists"}),h(U.Select,{label:"Start from",options:["Latest","Earliest","Offset","Timestamp"]}),h("div",{style:{paddingTop:25}},h(U.SearchField,{label:"Follow a value",shortcut:"/",placeholder:"Follow a key, id or value"}))));
+</script></body>
