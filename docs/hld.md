@@ -119,8 +119,9 @@ Theo từng driver:
 - **Kafka (franz-go)**:
   - Subscribe bằng `ConsumePartitions` trực tiếp, không join group, không commit offset.
   - Vị trí bắt đầu: latest, earliest, offset, hoặc timestamp (`ListOffsetsAfterMilli`).
-  - `Ready` khi đã lấy được offset cuối của mọi partition.
-  - franz-go tự nối lại và không báo lỗi tạm thời ra ngoài. Trạng thái lấy từ `HookBrokerConnect`, `HookBrokerDisconnect` và lỗi fetch. Broker đóng kết nối rảnh cũng gọi hook này, nên chỉ báo `Disconnected` khi nối lại thất bại. **Cần thử với Kafka thật ở v0.1.**
+  - `Ready` khi đã đổi vị trí bắt đầu của mọi partition thành offset cụ thể. Partition thêm sau đó không được đọc tới khi subscribe lại.
+  - franz-go tự nối lại và không báo lỗi tạm thời ra ngoài. Mỗi subscription `Ping` cluster 2 giây một lần: không node nào trả lời thì báo `Disconnected`, trả lời lại thì báo `Reconnected`. Mất 1 trong nhiều node không báo gì vì vẫn đọc được. (Đã thử với Kafka 3 node; cách dùng hook `HookBrokerDisconnect` bị bỏ.)
+  - Publish trả về ngay khi context hết hạn. Record đang gửi dở có thể vẫn tới broker (producer idempotent không hủy được), lỗi trả về ghi rõ điều đó.
   - Hỗ trợ SASL PLAIN/SCRAM và TLS.
 - **MQTT, hai phiên bản**:
   - Connection có trường `mqtt_version: "5" | "3.1.1"`, mặc định `"5"`. Broker từ chối phiên bản thì báo lỗi và gợi ý đổi. mqdock không tự hạ phiên bản, để người dùng luôn biết mình đang chạy bản nào.

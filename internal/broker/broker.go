@@ -1,0 +1,119 @@
+// Package broker publishes and subscribes on the supported message queues.
+// It does not check permissions: callers go through package policy first.
+package broker
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/three-ball/mqdock/internal/config"
+)
+
+// Header of a message. Kafka allows repeated keys and binary values.
+type Header struct {
+	Key   string
+	Value []byte
+}
+
+// Message as published or received.
+type Message struct {
+	Topic      string
+	Key        []byte // Kafka only; nil means no key
+	Value      []byte
+	Headers    []Header
+	Partition  int32     // Kafka, received messages
+	Offset     int64     // Kafka, received messages
+	QoS        byte      // MQTT only
+	Retained   bool      // MQTT only
+	BrokerTime time.Time // the record timestamp, zero if the broker has none
+	ReceivedAt time.Time // when mqdock got it; ordering and latency use this one
+}
+
+// Status of the connection behind a subscription.
+type Status int
+
+// Ready is always the first event: anything published after it will be received.
+const (
+	Ready Status = iota + 1
+	Disconnected
+	Reconnected
+)
+
+// StateChange reports a new Status.
+type StateChange struct {
+	Status Status
+	Err    error
+	At     time.Time
+}
+
+// Event holds exactly one of Message or State.
+type Event struct {
+	Message *Message
+	State   *StateChange
+}
+
+// Start says where a Kafka subscription begins. Other brokers only have Latest.
+type Start int
+
+// The zero value is Latest.
+const (
+	Latest Start = iota
+	Earliest
+	AtOffset
+	AtTime
+)
+
+// Selector says what to subscribe to.
+type Selector struct {
+	Topic        string
+	From         Start
+	Offset       int64     // with AtOffset, applied to every partition
+	Time         time.Time // with AtTime
+	SkipRetained bool      // MQTT only
+}
+
+// PublishOpts are the settings of one publish that are not part of the message.
+type PublishOpts struct {
+	Partition *int32 // Kafka only; nil lets the key decide
+}
+
+// Driver is one broker connection.
+type Driver interface {
+	Publish(ctx context.Context, m Message, opt PublishOpts) error
+	// Subscribe fails at once on errors that a retry cannot fix, such as a wrong password
+	// or a missing topic. The channel closes when ctx ends or the driver is closed, and also
+	// after a Disconnected event that carries an error no reconnect can fix.
+	Subscribe(ctx context.Context, sel Selector) (<-chan Event, error)
+	Close() error
+}
+
+// tlsConfig returns nil when the connection does not use TLS.
+func tlsConfig(t *config.TLS) (*tls.Config, error) {
+	if t == nil {
+		return nil, nil
+	}
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if t.CAFile != "" {
+		pem, err := os.ReadFile(t.CAFile)
+		if err != nil {
+			return nil, fmt.Errorf("ca_file: %w", err)
+		}
+		cfg.RootCAs = x509.NewCertPool()
+		if !cfg.RootCAs.AppendCertsFromPEM(pem) {
+			return nil, errors.New("ca_file: no certificate found")
+		}
+	}
+	if t.CertFile != "" {
+		cert, err := tls.LoadX509KeyPair(t.CertFile, t.KeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("client certificate: %w", err)
+		}
+		cfg.Certificates = []tls.Certificate{cert}
+	}
+	return cfg, nil
+}
