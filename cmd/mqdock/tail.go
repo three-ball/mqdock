@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +16,7 @@ import (
 	"github.com/three-ball/mqdock/internal/broker"
 	"github.com/three-ball/mqdock/internal/config"
 	"github.com/three-ball/mqdock/internal/policy"
+	"github.com/three-ball/mqdock/internal/wire"
 )
 
 func tail(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -159,69 +159,10 @@ func formatText(m *broker.Message, kind string) string {
 	return b.String()
 }
 
-// jsonBytes holds bytes as text when they are UTF-8, and as base64 otherwise.
-type jsonBytes struct {
-	Text   *string `json:"text,omitempty"`
-	Base64 string  `json:"base64,omitempty"`
-}
-
-func toJSONBytes(b []byte) *jsonBytes {
-	if b == nil {
-		return nil
-	}
-	if utf8.Valid(b) {
-		s := string(b)
-		return &jsonBytes{Text: &s}
-	}
-	return &jsonBytes{Base64: base64.StdEncoding.EncodeToString(b)}
-}
-
-type jsonHeader struct {
-	Name  string     `json:"name"`
-	Value *jsonBytes `json:"value"`
-}
-
-type jsonMessage struct {
-	ReceivedAt      time.Time    `json:"received_at"`
-	BrokerTime      *time.Time   `json:"broker_time,omitempty"`
-	Topic           string       `json:"topic"`
-	Partition       *int32       `json:"partition,omitempty"`
-	Offset          *int64       `json:"offset,omitempty"`
-	QoS             *byte        `json:"qos,omitempty"`
-	Retained        bool         `json:"retained,omitempty"`
-	Key             *jsonBytes   `json:"key,omitempty"`
-	Headers         []jsonHeader `json:"headers,omitempty"`
-	ContentType     string       `json:"content_type,omitempty"`
-	CorrelationData *jsonBytes   `json:"correlation_data,omitempty"`
-	Value           *jsonBytes   `json:"value"`
-}
-
 func formatJSON(m *broker.Message, kind string) string {
-	line, err := json.Marshal(toJSONMessage(m, kind))
+	line, err := json.Marshal(wire.FromBroker(m, kind))
 	if err != nil { // cannot happen: every field is marshalable
 		return `{"error":` + strconv.Quote(err.Error()) + `}`
 	}
 	return string(line)
-}
-
-func toJSONMessage(m *broker.Message, kind string) jsonMessage {
-	j := jsonMessage{
-		ReceivedAt: m.ReceivedAt, Topic: m.Topic, Retained: m.Retained, ContentType: m.ContentType,
-		Key: toJSONBytes(m.Key), CorrelationData: toJSONBytes(m.CorrelationData), Value: toJSONBytes(m.Value),
-	}
-	if j.Value == nil {
-		j.Value = toJSONBytes([]byte{})
-	}
-	if !m.BrokerTime.IsZero() {
-		j.BrokerTime = &m.BrokerTime
-	}
-	if kind == config.Kafka {
-		j.Partition, j.Offset = &m.Partition, &m.Offset
-	} else {
-		j.QoS = &m.QoS
-	}
-	for _, h := range m.Headers {
-		j.Headers = append(j.Headers, jsonHeader{h.Key, toJSONBytes(h.Value)})
-	}
-	return j
 }

@@ -270,7 +270,7 @@ sequenceDiagram
   C->>D: Subscribe
   S-->>B: tail_id
   D-->>C: Event (message hoặc state)
-  C->>C: ring buffer 5.000 mỗi tail, decode JSON/text/hex
+  C->>C: ring buffer 5.000 mỗi stream, cắt payload còn 1 MiB
   C-->>B: message | state | dropped, kèm tail_id
   B->>S: DELETE /api/streams/{id}/tails/{tail_id}
   S->>C: ctx cancel, đóng client broker
@@ -281,6 +281,9 @@ sequenceDiagram
 - Mất SSE quá 30 giây thì đóng stream và mọi tail của nó.
 - Giới hạn 5 tail tính theo user, cộng mọi tab.
 - Quyền bị thu hồi giữa chừng (đổi role, đổi `min_role_read`, khóa user, hết session) thì đóng các tail liên quan ngay.
+- Buffer là một ring cho cả stream: tối đa 5.000 event hoặc 32 MiB (5.000 payload lớn sẽ không vừa bộ nhớ). Event: `message`, `state` (`ready`, `disconnected`, `reconnected`, `closed`), `dropped` (kèm lại state hiện tại của các tail) và `end` khi server đóng stream.
+- Server gửi payload dạng text hoặc base64, trình duyệt tự decode JSON, text, hex.
+- Mỗi user tối đa 10 stream.
 - Mở nhiều tab cùng lúc vẫn có thể chạm giới hạn 6 kết nối của HTTP/1.1. README khuyến nghị đặt sau reverse proxy có HTTP/2.
 
 Publish từ UI đi qua `POST /api/connections/{name}/publish`, rồi `policy.CanWrite`, driver và audit.
@@ -300,7 +303,7 @@ Publish từ UI đi qua `POST /api/connections/{name}/publish`, rồi `policy.Ca
 | CRUD | `/api/flows`, `/api/templates` | editor (đọc: viewer) |
 | POST | `/api/flows/{id}/runs` {stream_id}: tiến độ đi qua stream của tab | editor + `CanWrite` và `CanRead` theo từng step |
 | GET | `/api/runs`, `/api/runs/{id}` | viewer; nội dung message theo `CanRead` từng step |
-| CRUD | `/api/users` | admin |
+| GET, POST | `/api/users`; PATCH `/api/users/{id}` (role, mật khẩu, khóa; không xóa user) | admin |
 | GET | `/api/audit` | admin |
 | GET | `/healthz`, `/metrics` | không auth, có thể bind cổng riêng |
 

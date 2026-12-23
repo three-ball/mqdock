@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -169,4 +170,75 @@ func apiClient(t *testing.T, url, name, password string) func(method, path, body
 		t.Fatalf("login: %d %s", status, body)
 	}
 	return call
+}
+
+// With the testing stack: messages from real brokers arrive over the event stream.
+func TestServeStream(t *testing.T) {
+	file := os.Getenv("MQDOCK_TEST_CONFIG")
+	if file == "" {
+		t.Skip("set MQDOCK_TEST_CONFIG to run against real brokers")
+	}
+	stderr, dir := &safeBuffer{}, t.TempDir()
+	if code, _, errs := exec(t, "correct horse battery\n", "user", "create", "root", "-role", "admin", "-data-dir", dir); code != 0 {
+		t.Fatal(errs)
+	}
+	url, stop := startServer(t, stderr, "-config", file, "-data-dir", dir)
+	call := apiClient(t, url, "root", "correct horse battery")
+	createTopic(t, file, "kafka-userpass", "mqdock-test-sse")
+
+	status, body := call("POST", "/api/streams", "")
+	var stream struct{ ID string }
+	if err := json.Unmarshal([]byte(body), &stream); status != 201 || err != nil {
+		t.Fatal(status, body)
+	}
+	base := "/api/streams/" + stream.ID
+	sources := map[string]string{"kafka-mtls-userpass": "mqdock-test-sse", "mqtt-mtls-userpass": "mqdock-test/sse"}
+	for conn, topic := range sources {
+		if status, body := call("POST", base+"/tails", `{"connection":"`+conn+`","topic":"`+topic+`"}`); status != 201 {
+			t.Fatal(conn, status, body)
+		}
+		if status, body := call("POST", "/api/connections/"+conn+"/publish", `{"topic":"`+topic+`","value":"from `+conn+`"}`); status != 204 {
+			t.Fatal(conn, status, body)
+		}
+	}
+	events := follow(t, url, base+"/events", "root", "correct horse battery")
+	deadline := time.Now().Add(20 * time.Second)
+	for conn := range sources {
+		for !strings.Contains(events.String(), `"text":"from `+conn+`"`) {
+			if time.Now().After(deadline) {
+				t.Fatalf("no message from %s: %s", conn, events.String())
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	if code := stop(); code != 0 {
+		t.Errorf("stopping with a stream open: %d %s", code, stderr.String())
+	}
+}
+
+// follow signs in again, since the stream belongs to the user and not to one session, and
+// collects the event stream in the background.
+func follow(t *testing.T, url, path, name, password string) *safeBuffer {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(t.Context(), "POST", url+"/api/auth/login", strings.NewReader(`{"username":"`+name+`","password":"`+password+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", url)
+	req.Header.Set("X-MQDOCK-CSRF", "1")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	get, _ := http.NewRequestWithContext(t.Context(), "GET", url+path, nil)
+	get.AddCookie(res.Cookies()[0])
+	stream, err := http.DefaultClient.Do(get)
+	if err != nil || stream.StatusCode != 200 {
+		t.Fatal(err)
+	}
+	out := &safeBuffer{}
+	go func() {
+		defer stream.Body.Close()
+		io.Copy(out, stream.Body)
+	}()
+	return out
 }

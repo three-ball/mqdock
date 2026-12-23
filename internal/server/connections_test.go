@@ -42,7 +42,12 @@ func (d *fakeDriver) Subscribe(context.Context, broker.Selector) (<-chan broker.
 	return nil, errors.New("not used")
 }
 
-func (d *fakeDriver) Close() error { d.f.closed++; return nil }
+func (d *fakeDriver) Close() error {
+	d.f.mu.Lock()
+	defer d.f.mu.Unlock()
+	d.f.closed++
+	return nil
+}
 
 func testConnections(t *testing.T) []*config.Connection {
 	t.Helper()

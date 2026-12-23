@@ -10,11 +10,11 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/three-ball/mqdock/internal/broker"
 	"github.com/three-ball/mqdock/internal/config"
 	"github.com/three-ball/mqdock/internal/flow"
+	"github.com/three-ball/mqdock/internal/wire"
 )
 
 // maxReportValue bounds the payload copied into a report.
@@ -104,7 +104,7 @@ func reportText(w io.Writer, r *flow.Result, kinds []string) error {
 			}
 		}
 		if s.Status == flow.Failed && s.Message != nil {
-			shortened, _ := shorten(s.Message)
+			shortened, _ := wire.Shorten(s.Message, maxReportValue)
 			b.WriteString("        got: " + formatText(shortened, kinds[i]) + "\n")
 		}
 	}
@@ -117,28 +117,14 @@ func reportText(w io.Writer, r *flow.Result, kinds []string) error {
 	return err
 }
 
-// shorten cuts a large payload, keeping text valid UTF-8.
-func shorten(m *broker.Message) (*broker.Message, bool) {
-	if len(m.Value) <= maxReportValue {
-		return m, false
-	}
-	end := maxReportValue
-	for i := 0; i < utf8.UTFMax && utf8.Valid(m.Value) && !utf8.RuneStart(m.Value[end]); i++ {
-		end--
-	}
-	short := *m
-	short.Value = m.Value[:end]
-	return &short, true
-}
-
 type jsonStep struct {
-	ID        string       `json:"id"`
-	Kind      string       `json:"kind"`
-	Status    flow.Status  `json:"status"`
-	LatencyMS float64      `json:"latency_ms,omitempty"`
-	Error     string       `json:"error,omitempty"`
-	Message   *jsonMessage `json:"message,omitempty"`
-	Truncated bool         `json:"message_truncated,omitempty"`
+	ID        string        `json:"id"`
+	Kind      string        `json:"kind"`
+	Status    flow.Status   `json:"status"`
+	LatencyMS float64       `json:"latency_ms,omitempty"`
+	Error     string        `json:"error,omitempty"`
+	Message   *wire.Message `json:"message,omitempty"`
+	Truncated bool          `json:"message_truncated,omitempty"`
 }
 
 func reportJSON(w io.Writer, r *flow.Result, kinds []string) error {
@@ -146,8 +132,8 @@ func reportJSON(w io.Writer, r *flow.Result, kinds []string) error {
 	for i, s := range r.Steps {
 		steps[i] = jsonStep{ID: s.ID, Kind: s.Kind, Status: s.Status, LatencyMS: millis(s.Latency), Error: s.Error}
 		if s.Message != nil {
-			m, cut := shorten(s.Message)
-			j := toJSONMessage(m, kinds[i])
+			m, cut := wire.Shorten(s.Message, maxReportValue)
+			j := wire.FromBroker(m, kinds[i])
 			steps[i].Message, steps[i].Truncated = &j, cut
 		}
 	}

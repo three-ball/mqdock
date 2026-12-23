@@ -224,8 +224,9 @@ func (s *Server) publisher(c *config.Connection) (broker.Driver, error) {
 	return d, nil
 }
 
-// Close ends the broker connections.
+// Close ends the streams and the broker connections.
 func (s *Server) Close() {
+	s.streams.Close()
 	s.mu.Lock()
 	publishers := s.publishers
 	s.publishers = nil

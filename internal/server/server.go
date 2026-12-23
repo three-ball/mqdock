@@ -18,6 +18,7 @@ import (
 	"github.com/three-ball/mqdock/internal/audit"
 	"github.com/three-ball/mqdock/internal/auth"
 	"github.com/three-ball/mqdock/internal/broker"
+	"github.com/three-ball/mqdock/internal/client"
 	"github.com/three-ball/mqdock/internal/config"
 	"github.com/three-ball/mqdock/internal/policy"
 )
@@ -48,6 +49,9 @@ type Server struct {
 	open  func(*config.Connection) (broker.Driver, error)
 	check func(context.Context, *config.Connection) error
 
+	streams   *client.Manager
+	heartbeat time.Duration
+
 	mu         sync.Mutex
 	publishers map[string]broker.Driver // one per connection, shared by all users
 }
@@ -62,6 +66,7 @@ func New(o Options) *Server {
 	if s.check == nil {
 		s.check = broker.Check
 	}
+	s.streams, s.heartbeat = client.New(s.open), 15*time.Second
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -80,6 +85,11 @@ func New(o Options) *Server {
 	s.handle("POST /api/connections/{name}/test", policy.Admin, s.testConnection)
 	// Viewers reach the handler so that their refused attempts are recorded.
 	s.handle("POST /api/connections/{name}/publish", policy.Viewer, s.publish)
+	s.handle("POST /api/streams", policy.Viewer, s.newStream)
+	s.handle("DELETE /api/streams/{id}", policy.Viewer, s.closeStream)
+	s.handle("GET /api/streams/{id}/events", policy.Viewer, s.events)
+	s.handle("POST /api/streams/{id}/tails", policy.Viewer, s.addTail)
+	s.handle("DELETE /api/streams/{id}/tails/{tail}", policy.Viewer, s.removeTail)
 	return s
 }
 

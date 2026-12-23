@@ -90,6 +90,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request, sess session
 		s.userError(w, r, err)
 		return
 	}
+	s.streams.CloseUser(u.ID) // after the sessions are gone, so none can start again
 	detail := map[string]any{"role": u.Role, "disabled": u.Disabled}
 	if in.Password != nil {
 		detail["password"] = "changed"

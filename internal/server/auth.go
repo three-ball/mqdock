@@ -62,6 +62,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	// A new session on every sign-in; the one this browser had ends.
 	if old, err := r.Cookie(cookieName); err == nil {
+		s.streams.CloseSession(old.Value)
 		if err := s.auth.Logout(r.Context(), old.Value); err != nil {
 			s.log.Error("ending the old session", "error", err)
 		}
@@ -76,6 +77,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, sess session) {
 		s.fail(w, r, err)
 		return
 	}
+	s.streams.CloseSession(sess.token)
 	s.record(r, sess.user, "auth.logout", "", nil)
 	http.SetCookie(w, s.cookie(r, "", -1))
 	w.WriteHeader(http.StatusNoContent)
