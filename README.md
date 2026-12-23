@@ -1,8 +1,8 @@
 # mqdock
 
-A self-hosted web client for MQTT and Kafka. Your team opens one page to publish and watch messages, and to follow one message as it moves from broker to broker.
+A self-hosted web client for MQTT, Kafka and Redis pub/sub. Your team opens one page to publish and watch messages, and to follow one message as it moves from broker to broker.
 
-> **Early development.** The web UI and the command line work for MQTT 5, MQTT 3.1.1 and Kafka. Redis and single sign-on are not built yet (see the roadmap).
+> **Early development.** The web UI and the command line work for MQTT 5, MQTT 3.1.1, Kafka and Redis (one server, not Cluster or Sentinel). Single sign-on is not built yet (see the roadmap).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
@@ -30,7 +30,7 @@ Open <http://localhost:8080> and sign in. Then:
 3. **Publish**: connection `emqx`, topic `test/device/aa01/telemetry`, any payload.
 4. Type `aa01` in the search box to follow it from MQTT to Kafka.
 
-The same demo runs [a sample test](examples/telemetry.yaml) from the command line: publish to EMQX and expect the message in Kafka within 2 seconds.
+The same demo runs [a sample test](examples/telemetry.yaml) from the command line: publish to EMQX, expect the message in Kafka within 2 seconds, and expect the Redis key that says the device was seen. Paste the same file under **Flows** to run it in the browser.
 
 ```bash
 docker compose -f docker-compose.demo.yml run --rm mqdock
@@ -55,7 +55,7 @@ Stop the demo and delete its data, users included:
 docker compose -f docker-compose.demo.yml down -v
 ```
 
-The ports are open on your machine only: web 8080, MQTT 1883, Kafka 29092, EMQX dashboard 18083. If one is taken, set `DEMO_WEB_PORT`, `DEMO_MQTT_PORT`, `DEMO_KAFKA_PORT` or `DEMO_EMQX_UI_PORT`. The demo brokers have no passwords or TLS, so don't reuse its settings in production.
+The ports are open on your machine only: web 8080, MQTT 1883, Kafka 29092, Redis 26379, EMQX dashboard 18083. If one is taken, set `DEMO_WEB_PORT`, `DEMO_MQTT_PORT`, `DEMO_KAFKA_PORT`, `DEMO_REDIS_PORT` or `DEMO_EMQX_UI_PORT`. The demo brokers have no passwords or TLS, so don't reuse its settings in production.
 
 ## Run the web UI
 
@@ -93,6 +93,11 @@ Point `MQDOCK_MASTER_KEY_FILE` at it. Passwords, certificates and client keys ar
 The key file must be readable by the user mqdock runs as, which is UID 65532 in the image.
 
 ### Templates and flows
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-dark.png">
+  <img src="docs/images/flow-light.png" alt="A flow that passed: a message published to EMQX, found in Kafka, and a Redis key that appeared, with the time between each">
+</picture>
 
 Editors save payloads under **Templates** and tests under **Flows**. A flow is the same YAML that `mqdock run` reads, with two differences on the server: `payload_file` is refused, and a step may name a saved payload with `template:`. **Export YAML** writes the template into the file, so that the command line can run it. Up to two runs per user at a time, five minutes at most. `/metrics` has counts of runs and open broker clients, in the Prometheus format, without a sign-in.
 
@@ -141,9 +146,16 @@ connections:
     tls: {}                                # TLS with the system CA certificates
     mode: read-write
     publish_allowlist: ["test.*"]          # globs
+
+  - name: redis-staging
+    kind: redis
+    url: rediss://redis.example:6380       # redis:// for no TLS; add /2 for database 2
+    username: tester                       # leave out for a password alone
+    password: { env: REDIS_PASSWORD }
+    mode: read-only
 ```
 
-Publishing is refused unless the connection is `read-write` and the topic is in its `publish_allowlist`. mqdock reads Kafka without a consumer group and leaves no MQTT session behind.
+Publishing is refused unless the connection is `read-write` and the topic is in its `publish_allowlist`. mqdock reads Kafka without a consumer group and leaves no MQTT session behind. On Redis, `PUBLISH` is the only command it sends that changes anything; reading a key uses `TYPE`, `PTTL`, `GETRANGE` and `HSCAN`, and shows strings and hashes, cut at 1 MiB. Anyone who may read a connection may read any of its keys, so give mqdock a Redis user limited to what your team may see.
 
 ### Test flows
 
@@ -167,10 +179,16 @@ steps:
       assert:                              # what it must hold: exists, equals, regex
         - { jsonpath: $.rssi, equals: -51 }
       within: 2s
+  - id: last_seen
+    expect:
+      conn: redis-staging
+      key: device:{{mac}}:last_seen        # a Redis key that must appear, in place of topic
+      within: 3s
 timeout: 30s
 ```
 
 - Steps are `publish`, `expect` or `wait`. An `expect` belongs to the `publish` above it; `after: <step id>` makes a step wait for an earlier one.
+- A `key` is asked for every 100 ms. `assert` applies to the value of a string.
 - Variables: `{{run_id}}`, `{{uuid}}`, `{{now}}`, `{{random_mac}}`, `{{env.NAME}}`, and your own under `vars`.
 - JSONPath covers `$`, `.name`, `[0]` and `["name"]`.
 - A flow file can read local files and environment variables, so run only flows you trust.
@@ -188,8 +206,8 @@ Reports copy at most 4 KiB of a message, and the JUnit one none, though a failed
 | Version | Contents |
 |---|---|
 | v0.1 | Command line: publish and watch on MQTT 5, MQTT 3.1.1 and Kafka; run MQTT to Kafka tests |
-| **v0.2** (this code) | Web UI, local users, roles, audit log |
-| v0.3 | Tests in the UI with history, Redis, connections added in the UI and stored encrypted |
+| v0.2 | Web UI, local users, roles, audit log |
+| **v0.3** (this code) | Tests in the UI with history, Redis, connections added in the UI and stored encrypted |
 | v0.5 | Single sign-on (OIDC), Protobuf decoding, load mode |
 | v1.0 | Read EMQX rules and draw the message path from them |
 

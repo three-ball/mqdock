@@ -4,7 +4,7 @@ Dựa trên [requirements.md](requirements.md) bản 2026-12-22. Khi requirement
 
 Trạng thái: **đã duyệt 2026-12-22**.
 
-Đã có trong code (v0.2): `serve`, user local, role, audit, connection từ file, stream SSE, publish, web UI (Workspace, Connections, Users, Audit). Có thêm trong v0.3: connection tạo trên UI, mã hóa bằng master key, `rotate-key` (package `internal/registry`, `internal/secret`; secret của một dòng gắn với tên và cấu hình của dòng đó, đổi địa chỉ hay TLS phải nhập lại mật khẩu và client key; không lưu `key_version`). Flow và template trên UI đã có (`internal/library`, `internal/runner`, `/metrics`): UI hỏi `GET /api/runs/{id}` mỗi 500 ms khi run đang chạy, không đi qua stream SSE như mục 5 và 6 mô tả; run khi đang chạy bị hủy thì ghi `cancelled`, `/metrics` chỉ có số run, thời lượng, run đang chạy và client broker đang mở. Chưa có: OIDC, Redis. Các mục bên dưới mô tả thiết kế đầy đủ, gồm cả phần chưa làm.
+Đã có trong code (v0.2): `serve`, user local, role, audit, connection từ file, stream SSE, publish, web UI (Workspace, Connections, Users, Audit). Có thêm trong v0.3: connection tạo trên UI, mã hóa bằng master key, `rotate-key` (package `internal/registry`, `internal/secret`; secret của một dòng gắn với tên và cấu hình của dòng đó, đổi địa chỉ hay TLS phải nhập lại mật khẩu và client key; không lưu `key_version`). Flow và template trên UI đã có (`internal/library`, `internal/runner`, `/metrics`): UI hỏi `GET /api/runs/{id}` mỗi 500 ms khi run đang chạy, không đi qua stream SSE như mục 5 và 6 mô tả; run khi đang chạy bị hủy thì ghi `cancelled`, `/metrics` chỉ có số run, thời lượng, run đang chạy và client broker đang mở. Redis đã có (một server, chưa Cluster/Sentinel): driver tự ping và tự subscribe lại, không dựa vào việc nối lại ngầm của go-redis; API đọc key là `GET /api/connections/{name}/key?key=` (key nằm ở query vì key hay có `/`); step `expect` với `key` chờ key xuất hiện, không cần `exists`. Chưa có: OIDC. Các mục bên dưới mô tả thiết kế đầy đủ, gồm cả phần chưa làm.
 
 ## 1. Tổng quan
 
@@ -171,7 +171,7 @@ steps:
       assert: [ { jsonpath: "$.rssi", exists: true } ]
       within: 2s
   - id: last_seen
-    expect: { conn: redis-staging, key: "device:{{mac}}:last_seen", exists: true, within: 3s }
+    expect: { conn: redis-staging, key: "device:{{mac}}:last_seen", within: 3s }
 timeout: 30s
 ```
 

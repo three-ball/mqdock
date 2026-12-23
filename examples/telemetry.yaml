@@ -1,5 +1,6 @@
-# A device publishes over MQTT; the broker's rule must forward it to Kafka within 2 seconds.
-# The connections emqx and kafka are defined in connections.yaml next to this file.
+# A device publishes over MQTT. The broker's rules must forward it to Kafka within 2 seconds
+# and record in Redis that the device was seen.
+# The connections emqx, kafka and redis are defined in connections.yaml next to this file.
 name: telemetry-emqx-to-kafka
 vars:
   mac: "{{random_mac}}"
@@ -8,7 +9,7 @@ steps:
     publish:
       conn: emqx
       topic: test/device/{{mac}}/telemetry
-      payload_file: fixtures/telemetry.json
+      payload: '{"rssi": -51, "run": "{{run_id}}"}'
       qos: 1
   - id: in_kafka
     expect:
@@ -19,4 +20,9 @@ steps:
         - { jsonpath: $.rssi, exists: true }
         - { jsonpath: $.run, equals: "{{run_id}}" }
       within: 2s
+  - id: last_seen
+    expect:
+      conn: redis
+      key: device:{{mac}}:last_seen
+      within: 3s
 timeout: 30s

@@ -8,3 +8,6 @@ connections:
   - name: kafka
     kind: kafka
     brokers: [kafka:9092]
+  - name: redis
+    kind: redis
+    url: redis://redis:6379

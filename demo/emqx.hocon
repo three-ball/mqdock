@@ -1,4 +1,5 @@
-# Loaded as etc/base.hocon. Forwards device telemetry from MQTT to Kafka, keyed by device.
+# Loaded as etc/base.hocon. Forwards device telemetry from MQTT to Kafka, keyed by device, and
+# notes in Redis when each device was last seen.
 
 connectors.kafka_producer.demo {
   bootstrap_hosts = "kafka:9092"
@@ -15,7 +16,21 @@ actions.kafka_producer.telemetry {
   }
 }
 
+connectors.redis.demo {
+  parameters {
+    redis_type = single
+    server = "redis:6379"
+  }
+}
+
+actions.redis.last_seen {
+  connector = demo
+  parameters {
+    command_template = ["SET", "device:${device}:last_seen", "${timestamp}", "EX", "3600"]
+  }
+}
+
 rule_engine.rules.telemetry {
-  sql = """SELECT payload, nth(3, tokens(topic, '/')) AS device FROM "test/device/+/telemetry" """
-  actions = ["kafka_producer:telemetry"]
+  sql = """SELECT payload, timestamp, nth(3, tokens(topic, '/')) AS device FROM "test/device/+/telemetry" """
+  actions = ["kafka_producer:telemetry", "redis:last_seen"]
 }

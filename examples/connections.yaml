@@ -8,3 +8,6 @@ connections:
   - name: kafka
     kind: kafka
     brokers: [localhost:29092]
+  - name: redis
+    kind: redis
+    url: redis://localhost:26379
