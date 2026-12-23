@@ -1,0 +1,225 @@
+// The live part of the workspace. It lives outside React, so that watching goes on while
+// another screen is open.
+import { useSyncExternalStore } from "react";
+import { api, ApiError } from "../api";
+import { queryClient } from "../session";
+import { Buffer, type Message } from "./buffer";
+
+export type Start = "latest" | "earliest" | "offset" | "time";
+
+export type SourceSpec = {
+  connection: string;
+  kind: "mqtt" | "kafka";
+  mode: string;
+  topic: string;
+  from?: Start;
+  offset?: number;
+  time?: string;
+  filter: string;
+};
+
+export type Source = SourceSpec & {
+  id: number; // of the tail on the server
+  status: "ready" | "disconnected" | "closed";
+  error?: string;
+  since: number;
+  recent: number[]; // arrival times of the last seconds, for the rate
+};
+
+type State = {
+  sources: Source[];
+  /** "reconnecting": the browser is trying again. "lost": the server ended the stream. */
+  link: "ok" | "reconnecting" | "lost";
+  paused: number | null; // the last row shown while paused
+  version: number;
+};
+
+export const maxSources = 5;
+const rateWindow = 5000;
+
+export const buffer = new Buffer();
+let state: State = { sources: [], link: "ok", paused: null, version: 0 };
+let stream: { id: string; events: EventSource } | null = null;
+let opening: Promise<string> | null = null;
+// Events can arrive before the answer that says which source they belong to.
+let early: { tail: number; apply: (s: Source) => void }[] = [];
+const removed = new Set<number>();
+const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+function set(change: Partial<State>) {
+  state = { ...state, ...change, version: state.version + 1 };
+  clearTimeout(timer);
+  timer = undefined;
+  listeners.forEach((l) => l());
+}
+
+// A busy topic must not render the page for every message.
+function soon() {
+  timer ??= setTimeout(() => set({}), 100);
+}
+
+export const useWorkspace = () =>
+  useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => state,
+  );
+
+function deliver(tail: number, apply: (s: Source) => void) {
+  const source = state.sources.find((s) => s.id === tail);
+  if (source) apply(source);
+  else if (!removed.has(tail) && early.length < 1000) early.push({ tail, apply });
+}
+
+function onMessage(e: { tail: number; size: number; truncated?: boolean; message: Message }) {
+  deliver(e.tail, (s) => {
+    const now = Date.now();
+    s.recent.push(now);
+    while (s.recent[0] < now - rateWindow) s.recent.shift();
+    buffer.add({ kind: "message", source: s.id, at: Date.parse(e.message.received_at), message: e.message, size: e.size, truncated: !!e.truncated });
+    soon();
+  });
+}
+
+function onState(e: { tail: number; status: string; error?: string; at: string }) {
+  deliver(e.tail, (s) => {
+    const at = Date.parse(e.at);
+    const note = (text: string, bad: boolean) => buffer.add({ kind: "note", source: s.id, at, text, bad });
+    const before = s.status;
+    if (e.status === "ready") s.status = "ready";
+    if (e.status === "disconnected" && before !== "disconnected") {
+      s.status = "disconnected";
+      s.error = e.error;
+      note(`${s.connection} disconnected. Messages sent until it reconnects may be missing here.`, true);
+    }
+    if (e.status === "reconnected" && before === "disconnected") {
+      s.status = "ready";
+      s.error = undefined;
+      note(`${s.connection} reconnected.`, false);
+    }
+    if (e.status === "closed" && before !== "closed") {
+      s.status = "closed";
+      note(`${s.connection} stopped sending ${s.topic}. Remove the source and add it again.`, true);
+    }
+    set({ sources: [...state.sources] });
+  });
+}
+
+// Gives up the stream and tells the server, which frees the five source slots at once and not
+// after the grace time. keepalive lets the request outlive a page that is going away.
+function drop() {
+  if (!stream) return;
+  stream.events.close();
+  // It may be gone already; there is nothing to tell the person either way.
+  fetch(`/api/streams/${stream.id}`, { method: "DELETE", keepalive: true, headers: { "X-MQDOCK-CSRF": "1" } }).catch(() => {});
+  stream = null;
+}
+
+function lost() {
+  drop();
+  set({ link: "lost" });
+  // The stream also ends when the session does: this brings up the sign-in screen then.
+  queryClient.invalidateQueries({ queryKey: ["me"] });
+}
+
+async function open(): Promise<string> {
+  if (stream) return stream.id;
+  opening ??= (async () => {
+    const { id } = await api<{ id: string }>("POST", "/api/streams");
+    const events = new EventSource(`/api/streams/${id}/events`);
+    const on = (name: string, handle: (data: never) => void) =>
+      events.addEventListener(name, (e) => handle(JSON.parse((e as MessageEvent).data) as never));
+    on("message", onMessage);
+    on("state", onState);
+    on("dropped", (d: { count: number }) => {
+      buffer.dropped += d.count;
+      soon();
+    });
+    events.addEventListener("end", lost);
+    events.onopen = () => set({ link: "ok" });
+    events.onerror = () => (events.readyState === EventSource.CLOSED ? lost() : set({ link: "reconnecting" }));
+    stream = { id, events };
+    return id;
+  })().finally(() => (opening = null));
+  return opening;
+}
+
+export async function addSource(spec: SourceSpec): Promise<void> {
+  const { connection, topic, from, offset, time } = spec;
+  let id: string;
+  let tail: { id: number };
+  try {
+    id = await open();
+    tail = await api("POST", `/api/streams/${id}/tails`, { connection, topic, from, offset, time });
+  } catch (error) {
+    // The server forgot the stream, for instance after a restart: start a new one next time.
+    if (error instanceof ApiError && error.status === 404 && /stream/i.test(error.message)) lost();
+    if (error instanceof ApiError && error.status === 401) queryClient.invalidateQueries({ queryKey: ["me"] });
+    throw error;
+  }
+  const source: Source = { ...spec, id: tail.id, status: "ready", since: Date.now(), recent: [] };
+  set({ sources: [...state.sources, source] });
+  const mine = early.filter((e) => e.tail === source.id);
+  early = early.filter((e) => e.tail !== source.id);
+  mine.forEach((e) => e.apply(source));
+}
+
+export function removeSource(source: Source) {
+  removed.add(source.id);
+  buffer.removeSource(source.id);
+  const sources = state.sources.filter((s) => s !== source);
+  set({ sources, ...(sources.length === 0 && { paused: null }) });
+  // It may be gone already; there is nothing to tell the person either way.
+  if (stream) api("DELETE", `/api/streams/${stream.id}/tails/${source.id}`).catch(() => {});
+}
+
+export function setFilter(source: Source, filter: string) {
+  source.filter = filter;
+  set({ sources: [...state.sources] });
+}
+
+export const togglePause = () => set({ paused: state.paused === null ? buffer.lastSeq : null });
+
+export function clear() {
+  buffer.clear();
+  set({ paused: null });
+}
+
+/** Watches the same sources again on a new stream, after the old one was lost. */
+export async function watchAgain() {
+  const specs = state.sources;
+  forget();
+  set({ sources: [], link: "ok" });
+  const failed: string[] = [];
+  for (const s of specs) {
+    try {
+      await addSource({ connection: s.connection, kind: s.kind, mode: s.mode, topic: s.topic, from: s.from, offset: s.offset, time: s.time, filter: s.filter });
+    } catch (error) {
+      failed.push(`${s.topic}: ${(error as Error).message}`);
+    }
+  }
+  if (failed.length) throw new Error(failed.join(" "));
+}
+
+function forget() {
+  drop();
+  early = [];
+  removed.clear(); // tail numbers start again on a new stream
+  buffer.clear();
+}
+
+/** Forgets everything, for a change of who is signed in. */
+export function reset() {
+  if (!stream && state.sources.length === 0) return;
+  forget();
+  set({ sources: [], link: "ok", paused: null });
+}
+
+// Closing or reloading the tab. A browser may cut the event stream before this runs, and then
+// lost() has already told the server.
+addEventListener("pagehide", () => {
+  if (stream) lost();
+});

@@ -7,6 +7,7 @@ import "../../design/app.css";
 import "./app.css";
 import { queryClient } from "./session";
 import { AdminOnly, Empty, Page, Shell } from "./shell";
+import { Workspace } from "./workspace/page";
 
 const root = createRootRoute({
   component: Shell,
@@ -31,13 +32,7 @@ const routes = [
       throw redirect({ to: "/workspace" });
     },
   }),
-  page("/workspace", () => (
-    <Page title="Workspace">
-      <Empty title="The workspace is not built yet">
-        <p>Watching sources side by side comes in the next step.</p>
-      </Empty>
-    </Page>
-  )),
+  page("/workspace", Workspace),
   page("/connections", () => (
     <Page title="Connections">
       <Empty title="This screen is not built yet">

@@ -5,6 +5,7 @@ import type { User } from "./api";
 import { Icon, type IconName } from "./icons";
 import { signOut, useMe } from "./session";
 import { SignIn } from "./signin";
+import { reset } from "./workspace/store";
 
 const pages: { to: string; label: string; icon: IconName; admin?: boolean }[] = [
   { to: "/workspace", label: "Workspace", icon: "ws" },
@@ -16,6 +17,11 @@ const pages: { to: string; label: string; icon: IconName; admin?: boolean }[] = 
 /** Everything but the sign-in screen: the navigation and the page of the route. */
 export function Shell() {
   const me = useMe();
+  // What one person watches must not be on screen for the next.
+  const who = me.data?.id;
+  useEffect(() => {
+    if (who === undefined) reset();
+  }, [who]);
   if (me.isPending) return null; // one quick request; a spinner would only flash
   if (me.isError)
     return (

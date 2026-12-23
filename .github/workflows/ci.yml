@@ -21,7 +21,7 @@ jobs:
       # tokens.css is committed for the web build; it must match tokens.json.
       - run: python3 design/build.py && git diff --exit-code design/tokens.css
       # Before the Go steps: the binary embeds what this builds.
-      - run: npm ci && npm run build
+      - run: npm ci && npm test && npm run build
         working-directory: web
       - uses: actions/setup-go@v5
         with:

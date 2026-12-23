@@ -1,0 +1,114 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { api } from "../api";
+import { Icon } from "../icons";
+import { addSource, type SourceSpec, type Start } from "./store";
+
+type Connection = { name: string; kind: "mqtt" | "kafka"; mode: string };
+
+export function AddSource({ onClose }: { onClose: () => void }) {
+  const connections = useQuery({
+    queryKey: ["connections"],
+    queryFn: async () => (await api<{ connections: Connection[] }>("GET", "/api/connections")).connections,
+  });
+  const [chosen, setChosen] = useState("");
+  const [from, setFrom] = useState<Start>("latest");
+  const add = useMutation({ mutationFn: (spec: SourceSpec) => addSource(spec), onSuccess: onClose });
+  const connection = connections.data?.find((c) => c.name === chosen) ?? connections.data?.[0];
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!connection) return;
+    const data = new FormData(e.currentTarget);
+    const kafka = connection.kind === "kafka";
+    add.mutate({
+      connection: connection.name,
+      kind: connection.kind,
+      mode: connection.mode,
+      topic: String(data.get("topic")).trim(),
+      filter: String(data.get("filter")),
+      from: kafka ? from : undefined,
+      offset: kafka && from === "offset" ? Number(data.get("offset")) : undefined,
+      time: kafka && from === "time" ? new Date(String(data.get("time"))).toISOString() : undefined,
+    });
+  };
+
+  return (
+    <aside className="mq-panel" aria-label="Add source" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <header>
+        <h2>Add source</h2>
+        <button type="button" className="mq-btn mq-btn--icon" aria-label="Close" title="Close" onClick={onClose}>
+          <Icon name="x" />
+        </button>
+      </header>
+      {connections.isError && (
+        <p className="er" role="alert">
+          {connections.error.message}
+        </p>
+      )}
+      {connections.data?.length === 0 && <p className="hint">There is no connection you can read. An admin adds them in connections.yaml.</p>}
+      {connection && (
+        <form className="mq-form" onSubmit={submit}>
+          <label>
+            Connection
+            <select className="mq-input" value={connection.name} onChange={(e) => setChosen(e.target.value)} autoFocus>
+              {connections.data!.map((c) => (
+                <option key={c.name}>{c.name}</option>
+              ))}
+            </select>
+          </label>
+          {connection.kind === "mqtt" ? (
+            <label>
+              Topic filter
+              <input key="mqtt" className="mq-input" name="topic" required spellCheck={false} placeholder="test/device/+/state" />
+              <small>+ matches one level, # matches the rest</small>
+            </label>
+          ) : (
+            <>
+              <label>
+                Topic
+                <input key="kafka" className="mq-input" name="topic" required spellCheck={false} placeholder="device.state" />
+              </label>
+              <label>
+                Start from
+                <select className="mq-input" value={from} onChange={(e) => setFrom(e.target.value as Start)}>
+                  <option value="latest">Latest</option>
+                  <option value="earliest">Earliest</option>
+                  <option value="offset">Offset</option>
+                  <option value="time">Timestamp</option>
+                </select>
+              </label>
+              {from === "offset" && (
+                <label>
+                  Offset
+                  <input className="mq-input" name="offset" type="number" min="0" step="1" required />
+                </label>
+              )}
+              {from === "time" && (
+                <label>
+                  Timestamp
+                  <input className="mq-input" name="time" type="datetime-local" step="1" required />
+                </label>
+              )}
+              <small className="hint">Reads without a consumer group and never commits offsets.</small>
+            </>
+          )}
+          <label>
+            Only show messages containing
+            <input className="mq-input" name="filter" placeholder="Optional" spellCheck={false} />
+          </label>
+          {add.isError && (
+            <p className="er" role="alert">
+              {add.error.message}
+            </p>
+          )}
+          <div className="mq-actions" style={{ margin: 0 }}>
+            <button className="mq-btn mq-btn--primary" disabled={add.isPending}>
+              {add.isPending ? "Connecting" : "Add source"}
+            </button>
+          </div>
+        </form>
+      )}
+    </aside>
+  );
+}

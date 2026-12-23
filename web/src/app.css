@@ -4,3 +4,10 @@
 .mq-nav > p { padding: 4px 10px; font-size: 12px; }
 ::-webkit-scrollbar-corner { background: transparent; }
 input { caret-color: var(--accent); }
+.link, .dropped { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--divider); background: var(--fill); color: var(--text-muted); font-size: 13px; flex: none; }
+.link.er { color: var(--error); }
+.mq-source > span { overflow: hidden; }
+/* Key and preview are in different faces: line them up, and cut a long key with "…". */
+.mq-cell { align-items: baseline; }
+.mq-cell b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mq-cell span { flex: 1 1 0; min-width: 0; }
