@@ -1,0 +1,19 @@
+# Example connections.yaml. Passwords come from the environment or a file, never from here.
+connections:
+  - name: emqx-staging
+    kind: mqtt
+    url: mqtt://localhost:1883
+    mqtt_version: "3.1.1" # default "5"
+    username: tester
+    password: { env: MQDOCK_TEST_MQTT_PASSWORD }
+    mode: read-write # default read-only
+    publish_allowlist: ["test/#"]
+
+  - name: kafka-staging
+    kind: kafka
+    brokers: [localhost:9092, localhost:9093]
+    sasl:
+      mechanism: scram-sha-512
+      username: tester
+      password: { file: password.txt } # relative to this file
+    min_role_read: editor # default viewer
