@@ -6,7 +6,10 @@ import "../../design/tokens.css";
 import "../../design/app.css";
 import "./app.css";
 import { queryClient } from "./session";
-import { AdminOnly, Empty, Page, Shell } from "./shell";
+import { Audit } from "./screens/audit";
+import { Connections } from "./screens/connections";
+import { Users } from "./screens/users";
+import { Empty, Page, Shell } from "./shell";
 import { Workspace } from "./workspace/page";
 
 const root = createRootRoute({
@@ -33,29 +36,9 @@ const routes = [
     },
   }),
   page("/workspace", Workspace),
-  page("/connections", () => (
-    <Page title="Connections">
-      <Empty title="This screen is not built yet">
-        <p>The server already lists connections; the screen comes later.</p>
-      </Empty>
-    </Page>
-  )),
-  page("/users", () => (
-    <AdminOnly title="Users">
-      <Empty title="This screen is not built yet">
-        <p>
-          Until then, add users with <code>mqdock user create</code>.
-        </p>
-      </Empty>
-    </AdminOnly>
-  )),
-  page("/audit", () => (
-    <AdminOnly title="Audit">
-      <Empty title="This screen is not built yet">
-        <p>Sign-ins and publishes are already being recorded.</p>
-      </Empty>
-    </AdminOnly>
-  )),
+  page("/connections", Connections),
+  page("/users", Users),
+  page("/audit", Audit),
 ];
 
 const router = createRouter({ routeTree: root.addChildren(routes) });

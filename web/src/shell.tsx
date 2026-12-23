@@ -93,7 +93,7 @@ function IconButton({ label, icon, ...button }: { label: string; icon: IconName;
 }
 
 /** A screen: the title bar and what is under it. */
-export function Page({ title, children }: { title: string; children: ReactNode }) {
+export function Page({ title, actions, side, children }: { title: string; actions?: ReactNode; side?: ReactNode; children: ReactNode }) {
   useEffect(() => {
     document.title = `${title}, mqdock`;
   }, [title]);
@@ -101,10 +101,12 @@ export function Page({ title, children }: { title: string; children: ReactNode }
     <main className="mq-sheet">
       <header className="mq-top">
         <h1>{title}</h1>
+        {actions}
       </header>
-      <div className="main" style={{ gridColumn: "1 / -1" }}>
+      <div className="main" style={side ? undefined : { gridColumn: "1 / -1" }}>
         {children}
       </div>
+      {side}
     </main>
   );
 }
@@ -126,9 +128,10 @@ function Message({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function AdminOnly({ title, children }: { title: string; children: ReactNode }) {
+/** The server refuses anyway; this says why instead of showing an empty screen. */
+export function AdminOnly({ children }: { children: ReactNode }) {
   const me = useMe();
-  if (me.data?.role === "admin") return <Page title={title}>{children}</Page>;
+  if (me.data?.role === "admin") return children;
   return (
     <Page title="Admins only">
       <Empty title="You need the admin role">
