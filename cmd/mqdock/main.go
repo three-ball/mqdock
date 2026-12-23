@@ -20,9 +20,11 @@ import (
 const usage = `Usage: mqdock <command>
 
 Commands:
+  serve                       Start the web server
   run <flow.yaml>             Run a test flow; exit status 1 if a step fails
   pub <connection> <topic>    Publish one message
   tail <connection> <topic>   Print messages as they arrive, until Ctrl+C
+  healthcheck                 Exit status 0 if the server on this machine answers
   version                     Print the version
 
 Run "mqdock <command> -h" for the flags of a command.
@@ -52,6 +54,10 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		fmt.Fprintln(stdout, "mqdock", version())
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
+	case "serve":
+		err = serve(ctx, args[1:], stderr)
+	case "healthcheck":
+		err = healthcheck(ctx, stderr)
 	case "run":
 		err = runFlow(ctx, args[1:], stdout, stderr)
 	case "pub":
