@@ -241,7 +241,7 @@ func TestEngineOnBrokers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sample, err := os.ReadFile("testdata/telemetry.yaml")
+	sample, err := os.ReadFile("../../examples/telemetry.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

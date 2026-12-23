@@ -2,12 +2,134 @@
 
 A self-hosted web client for MQTT, Kafka and Redis. Your team opens one page to publish and watch messages on all three, and to follow one message as it moves from broker to broker.
 
-> **Early development.** Today mqdock is a command line that publishes and watches messages on Kafka and MQTT. The screenshots show the UI design, not a working app.
+> **Early development.** Today mqdock is a command line: it publishes and watches messages on Kafka and MQTT, and tests a message path between them. The web UI is not built yet, so the screenshots show its design.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
   <img src="docs/images/workspace-light.png" alt="Design of the mqdock workspace: messages from MQTT, Kafka and Redis in one table, with lines linking the rows that belong to the same device">
 </picture>
+
+## Quick start
+
+You need Docker with Compose. From a clone of this repository:
+
+```bash
+docker compose -f docker-compose.demo.yml run --rm --build mqdock
+```
+
+The first run downloads the images and builds mqdock, which takes a few minutes. It starts EMQX and Kafka, with a rule that forwards device telemetry from MQTT to Kafka, then runs [the sample test](examples/telemetry.yaml): publish to EMQX and expect the message in Kafka within 2 seconds.
+
+```
+flow telemetry-emqx-to-kafka  run x7k2m9qpfr4d
+  ok    send      publish  3.6 ms
+  ok    in_kafka  expect   15.7 ms
+PASSED  (2 steps, 29ms)
+```
+
+Watch the Kafka topic until Ctrl+C:
+
+```bash
+docker compose -f docker-compose.demo.yml run --rm mqdock tail kafka cpe.telemetry
+```
+
+Publish from a second terminal, and the first one shows the message:
+
+```bash
+docker compose -f docker-compose.demo.yml run --rm mqdock pub emqx test/device/aa01/telemetry -m '{"rssi":-51}'
+```
+
+Stop the demo and delete its data:
+
+```bash
+docker compose -f docker-compose.demo.yml down -v
+```
+
+The ports are open on your machine only: MQTT 1883, Kafka 29092, EMQX dashboard 18083. If one is taken, set `DEMO_MQTT_PORT`, `DEMO_KAFKA_PORT` or `DEMO_EMQX_UI_PORT`. The demo has no passwords or TLS, so don't reuse its settings in production.
+
+## Use it with your brokers
+
+```
+mqdock run <flow.yaml>              run a test; exit status 1 if a step fails
+mqdock pub <connection> <topic>     publish one message
+mqdock tail <connection> <topic>    print messages until Ctrl+C
+```
+
+`-h` after a command lists its flags. Each command reads `connections.yaml` from the current directory, or the file given with `-config` or `MQDOCK_CONFIG`. Without Go, use the image that the quick start built, in the directory that holds your files:
+
+```bash
+docker run --rm -v "$PWD:/work:ro" mqdock:dev run flow.yaml
+```
+
+Inside the container, `localhost` is the container itself. For a broker on your own machine, add `--network host` (Linux).
+
+### connections.yaml
+
+```yaml
+connections:
+  - name: emqx-staging
+    kind: mqtt
+    url: mqtts://broker.example:8883       # mqtt:// for no TLS
+    mqtt_version: "5"                      # or "3.1.1"
+    username: tester
+    password: { env: EMQX_PASSWORD }       # or { file: path }; never the password itself
+    tls:                                   # leave out to use the system CA certificates
+      ca_file: ca.crt
+      cert_file: client.crt                # both, for mutual TLS
+      key_file: client.key
+    mode: read-write                       # default read-only
+    publish_allowlist: ["test/#"]          # MQTT topic filters
+
+  - name: kafka-staging
+    kind: kafka
+    brokers: [kafka-1.example:9093, kafka-2.example:9093]
+    sasl:
+      mechanism: scram-sha-512             # or plain, scram-sha-256
+      username: tester
+      password: { env: KAFKA_PASSWORD }
+    tls: {}                                # TLS with the system CA certificates
+    mode: read-write
+    publish_allowlist: ["test.*"]          # globs
+```
+
+Publishing is refused unless the connection is `read-write` and the topic is in its `publish_allowlist`. mqdock reads Kafka without a consumer group and leaves no MQTT session behind.
+
+### Test flows
+
+A flow publishes messages and says what must arrive. mqdock subscribes first, then publishes.
+
+```yaml
+name: telemetry-emqx-to-kafka
+vars:
+  mac: "{{random_mac}}"                    # fresh in every run, so tests don't mix
+steps:
+  - id: send
+    publish:
+      conn: emqx-staging
+      topic: test/device/{{mac}}/telemetry
+      payload: '{"rssi": -51}'             # or payload_file
+  - id: in_kafka
+    expect:
+      conn: kafka-staging
+      topic: telemetry
+      match: { key: "{{mac}}" }            # which message is ours: key, header, jsonpath
+      assert:                              # what it must hold: exists, equals, regex
+        - { jsonpath: $.rssi, equals: -51 }
+      within: 2s
+timeout: 30s
+```
+
+- Steps are `publish`, `expect` or `wait`. An `expect` belongs to the `publish` above it; `after: <step id>` makes a step wait for an earlier one.
+- Variables: `{{run_id}}`, `{{uuid}}`, `{{now}}`, `{{random_mac}}`, `{{env.NAME}}`, and your own under `vars`.
+- JSONPath covers `$`, `.name`, `[0]` and `["name"]`.
+- A flow file can read local files and environment variables, so run only flows you trust.
+
+In CI, use `-o junit` or `-o json`:
+
+```bash
+mqdock run flow.yaml -o junit > report.xml
+```
+
+Reports copy at most 4 KiB of a message, and the JUnit one none, though a failed `assert` quotes the value it rejected.
 
 ## What it will do
 
@@ -21,78 +143,11 @@ A self-hosted web client for MQTT, Kafka and Redis. Your team opens one page to 
 
 | Version | Contents |
 |---|---|
-| **v0.1** (in progress) | Command line only: publish and watch on MQTT 5, MQTT 3.1.1 and Kafka; run MQTT to Kafka tests |
+| **v0.1** (this code) | Command line only: publish and watch on MQTT 5, MQTT 3.1.1 and Kafka; run MQTT to Kafka tests |
 | v0.2 | Web UI, local users, roles, audit log |
 | v0.3 | Tests in the UI with history, Redis, encrypted connections |
 | v0.5 | Single sign-on (OIDC), Protobuf decoding, load mode |
 | v1.0 | Read EMQX rules and draw the message path from them |
-
-## Try the demo brokers
-
-You need Docker with Compose. This starts EMQX and Kafka, with a rule that forwards device telemetry from MQTT to Kafka:
-
-```bash
-docker compose -f docker-compose.demo.yml up -d --wait emqx
-```
-
-Publish a message to EMQX:
-
-```bash
-docker run --rm --network mqdock-demo_default eclipse-mosquitto:2 \
-  mosquitto_pub -h emqx -t test/device/aa01/telemetry -m '{"rssi":-51}'
-```
-
-Read it back from Kafka:
-
-```bash
-docker compose -f docker-compose.demo.yml exec kafka \
-  /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
-  --topic cpe.telemetry --from-beginning --max-messages 1 --formatter-property print.key=true
-```
-
-You should see the device ID and the payload:
-
-```
-aa01	{"rssi":-51}
-```
-
-Stop the demo and delete its data:
-
-```bash
-docker compose -f docker-compose.demo.yml down -v
-```
-
-The ports are open on your machine only: MQTT 1883, Kafka 29092, EMQX dashboard 18083. If one is taken, set `DEMO_MQTT_PORT`, `DEMO_KAFKA_PORT` or `DEMO_EMQX_UI_PORT`. The demo has no passwords or TLS, so don't reuse its settings in production.
-
-## Publish and watch from the terminal
-
-Start the demo brokers above, build mqdock (see below), and save this as `connections.yaml`:
-
-```yaml
-connections:
-  - name: emqx
-    kind: mqtt
-    url: mqtt://localhost:1883
-    mode: read-write          # connections are read-only unless you say so
-    publish_allowlist: ["test/#"]
-  - name: kafka
-    kind: kafka
-    brokers: [localhost:29092]
-```
-
-Watch the Kafka topic in one terminal, until Ctrl+C:
-
-```bash
-./mqdock tail kafka cpe.telemetry
-```
-
-Publish to EMQX from another:
-
-```bash
-./mqdock pub emqx test/device/aa01/telemetry -m '{"rssi":-51}'
-```
-
-The first terminal shows the message with the key `aa01`. `-h` on either command lists its flags. Passwords never go in the file: write `password: {env: NAME}` or `{file: PATH}`. See the [full example](internal/config/testdata/connections.yaml).
 
 ## Build from source
 
@@ -100,7 +155,17 @@ You need Go 1.21 or later. It downloads the version named in `go.mod` when neede
 
 ```bash
 go build ./cmd/mqdock
-./mqdock version
+```
+
+With the demo brokers running, the same sample test from your machine:
+
+```bash
+./mqdock run examples/telemetry.yaml -config examples/connections.yaml
+```
+
+Unit tests need no broker. The tests against real brokers run when `MQDOCK_TEST_CONFIG` names a `connections.yaml`, and are skipped otherwise.
+
+```bash
 go test ./...
 ```
 

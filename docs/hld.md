@@ -173,7 +173,7 @@ steps:
 timeout: 30s
 ```
 
-Quy tắc định dạng (flow mẫu: [`internal/flow/testdata/telemetry.yaml`](../internal/flow/testdata/telemetry.yaml)):
+Quy tắc định dạng (flow mẫu: [`examples/telemetry.yaml`](../examples/telemetry.yaml)):
 
 - Mỗi step có `id` và đúng một trong `publish`, `expect`, `wait`. `after` chỉ trỏ tới step đứng trước.
 - `match` chọn message của mình: `key`, `header: {tên: giá trị}`, `jsonpath: {đường_dẫn: giá trị}`. Mọi điều kiện đều phải đúng.

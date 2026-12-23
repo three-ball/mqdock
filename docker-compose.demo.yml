@@ -40,6 +40,20 @@ services:
       timeout: 10s
       retries: 20
 
+  # Runs only when asked: docker compose -f docker-compose.demo.yml run --rm mqdock
+  mqdock:
+    build: .
+    image: mqdock:dev
+    profiles: [cli]
+    environment:
+      MQDOCK_CONFIG: /examples/connections.docker.yaml
+    volumes:
+      - ./examples:/examples:ro
+    command: [run, /examples/telemetry.yaml]
+    depends_on:
+      emqx:
+        condition: service_healthy
+
   # EMQX checks that the topic exists when it starts, so create it first.
   kafka-topics:
     image: apache/kafka:4.3.2

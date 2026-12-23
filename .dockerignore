@@ -1,0 +1,9 @@
+# Local files that must not reach the build. Tracked files stay, so the version is not "dirty".
+/mqdock
+/connections.yaml
+.env
+.impeccable/
+**/__pycache__/
+/design/tokens.css
+/design/mockup.html
+/design/system/project/

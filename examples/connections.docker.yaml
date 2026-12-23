@@ -1,0 +1,10 @@
+# The same demo brokers, seen from a container on the demo network.
+connections:
+  - name: emqx
+    kind: mqtt
+    url: mqtt://emqx:1883
+    mode: read-write
+    publish_allowlist: ["test/#"]
+  - name: kafka
+    kind: kafka
+    brokers: [kafka:9092]

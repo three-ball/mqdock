@@ -110,3 +110,30 @@ func TestRunRefusals(t *testing.T) {
 		}
 	}
 }
+
+// The sample files of the README must stay loadable, and name the same connections.
+func TestExamples(t *testing.T) {
+	f, err := flow.Load("../../examples/telemetry.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := f.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"../../examples/connections.yaml", "../../examples/connections.docker.yaml"} {
+		conns, err := config.Load(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := map[string]bool{}
+		for _, c := range conns {
+			names[c.Name] = true
+		}
+		for _, s := range run.Steps {
+			if s.Publish != nil && !names[s.Publish.Conn] || s.Expect != nil && !names[s.Expect.Conn] {
+				t.Errorf("%s lacks the connection of step %s", file, s.ID)
+			}
+		}
+	}
+}

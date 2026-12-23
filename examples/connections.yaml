@@ -1,0 +1,10 @@
+# The demo brokers, seen from your machine. Connections are read-only unless they say otherwise.
+connections:
+  - name: emqx
+    kind: mqtt
+    url: mqtt://localhost:1883
+    mode: read-write
+    publish_allowlist: ["test/#"]
+  - name: kafka
+    kind: kafka
+    brokers: [localhost:29092]

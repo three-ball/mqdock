@@ -1,4 +1,5 @@
 # A device publishes over MQTT; the broker's rule must forward it to Kafka within 2 seconds.
+# The connections emqx and kafka are defined in connections.yaml next to this file.
 name: telemetry-emqx-to-kafka
 vars:
   mac: "{{random_mac}}"

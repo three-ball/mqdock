@@ -11,7 +11,7 @@ import (
 )
 
 func TestSampleFlow(t *testing.T) {
-	f, err := Load("testdata/telemetry.yaml")
+	f, err := Load("../../examples/telemetry.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
