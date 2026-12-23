@@ -26,6 +26,20 @@ var migrations = []string{
 		user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 		expires_at INTEGER NOT NULL  -- unix seconds
 	)`,
+	// Append only: there is no API to change it, and the triggers stop a mistake in ours.
+	// The username is copied, so an entry reads the same after the user changes.
+	`CREATE TABLE audit_log (
+		id       INTEGER PRIMARY KEY AUTOINCREMENT,
+		at       INTEGER NOT NULL, -- unix milliseconds
+		user_id  INTEGER,          -- NULL when nobody was signed in
+		username TEXT NOT NULL,
+		action   TEXT NOT NULL,
+		target   TEXT NOT NULL,
+		detail   TEXT NOT NULL     -- JSON; never a payload, only its hash and size
+	);
+	CREATE INDEX audit_log_at ON audit_log (at);
+	CREATE TRIGGER audit_log_keep_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'the audit log is append only'); END;
+	CREATE TRIGGER audit_log_keep_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'the audit log is append only'); END`,
 }
 
 // Open opens dir/mqdock.db, creating both, readable by the owner only.

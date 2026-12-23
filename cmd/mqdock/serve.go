@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/three-ball/mqdock/internal/audit"
 	"github.com/three-ball/mqdock/internal/auth"
 	"github.com/three-ball/mqdock/internal/server"
 	"github.com/three-ball/mqdock/internal/store"
@@ -48,7 +49,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		return err
 	}
 	return server.Serve(ctx, *listen, os.Getenv("MQDOCK_TLS_CERT_FILE"), os.Getenv("MQDOCK_TLS_KEY_FILE"),
-		server.New(server.Options{Auth: users, SecureCookie: os.Getenv("MQDOCK_SECURE_COOKIE") != "", Log: log}), log)
+		server.New(server.Options{Auth: users, Audit: audit.New(db), SecureCookie: os.Getenv("MQDOCK_SECURE_COOKIE") != "", Log: log}), log)
 }
 
 // bootstrap makes the first admin from the environment, on a database without users.

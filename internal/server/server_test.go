@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/three-ball/mqdock/internal/audit"
 	"github.com/three-ball/mqdock/internal/auth"
 	"github.com/three-ball/mqdock/internal/store"
 )
@@ -35,7 +36,7 @@ func newEnv(t *testing.T, set func(*Options)) *env {
 			t.Fatal(err)
 		}
 	}
-	o := Options{Auth: a}
+	o := Options{Auth: a, Audit: audit.New(db)}
 	if set != nil {
 		set(&o)
 	}

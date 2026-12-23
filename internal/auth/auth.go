@@ -195,6 +195,8 @@ func (s *Service) Update(ctx context.Context, id int64, c Change) (User, error) 
 var noUser = hashPassword("no user has this password")
 
 // Login checks the password and starts a session. addr is the address of the client.
+// With ErrBadLogin, the user is set when the name exists, so that callers can record it
+// without recording what a stranger typed, which may be a password in the wrong box.
 func (s *Service) Login(ctx context.Context, name, password, addr string) (token string, u User, err error) {
 	now := s.now()
 	nameKey, addrKey := "user:"+strings.ToLower(name), "addr:"+addr
@@ -211,7 +213,10 @@ func (s *Service) Login(ctx context.Context, name, password, addr string) (token
 		return "", User{}, err
 	}
 	if !verifyPassword(hash, password) || !found || u.Disabled {
-		return "", User{}, ErrBadLogin
+		if !found {
+			u = User{}
+		}
+		return "", u, ErrBadLogin
 	}
 	s.limit.reset(nameKey)
 	s.limit.forgive(addrKey)

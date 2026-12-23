@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/three-ball/mqdock/internal/audit"
 	"github.com/three-ball/mqdock/internal/auth"
 	"github.com/three-ball/mqdock/internal/store"
 )
@@ -47,6 +48,10 @@ func user(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io
 	u, err := auth.New(db).Create(ctx, names[0], password, *role)
 	if err != nil {
 		return err
+	}
+	entry := audit.Entry{Username: "(command line)", Action: "user.create", Target: u.Username, Detail: map[string]any{"role": u.Role}}
+	if err := audit.New(db).Append(ctx, entry); err != nil {
+		return fmt.Errorf("the user was created, but not recorded in the audit log: %w", err)
 	}
 	fmt.Fprintf(stdout, "created %s %q\n", u.Role, u.Username)
 	return nil

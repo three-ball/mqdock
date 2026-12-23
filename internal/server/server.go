@@ -14,13 +14,15 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/three-ball/mqdock/internal/audit"
 	"github.com/three-ball/mqdock/internal/auth"
 	"github.com/three-ball/mqdock/internal/policy"
 )
 
 // Options of the server.
 type Options struct {
-	Auth *auth.Service
+	Auth  *auth.Service
+	Audit *audit.Log
 	// SecureCookie marks the session cookie Secure when TLS ends at a proxy in front.
 	SecureCookie bool
 	Log          *slog.Logger // nil discards
@@ -29,6 +31,7 @@ type Options struct {
 // Server routes the requests.
 type Server struct {
 	auth         *auth.Service
+	audit        *audit.Log
 	secureCookie bool
 	log          *slog.Logger
 	mux          *http.ServeMux
@@ -36,7 +39,7 @@ type Server struct {
 
 // New builds the handler.
 func New(o Options) *Server {
-	s := &Server{auth: o.Auth, secureCookie: o.SecureCookie, log: o.Log, mux: http.NewServeMux()}
+	s := &Server{auth: o.Auth, audit: o.Audit, secureCookie: o.SecureCookie, log: o.Log, mux: http.NewServeMux()}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -46,6 +49,10 @@ func New(o Options) *Server {
 	s.mux.HandleFunc("POST /api/auth/login", s.login)
 	s.handle("POST /api/auth/logout", policy.Viewer, s.logout)
 	s.handle("GET /api/auth/me", policy.Viewer, s.me)
+	s.handle("GET /api/users", policy.Admin, s.listUsers)
+	s.handle("POST /api/users", policy.Admin, s.createUser)
+	s.handle("PATCH /api/users/{id}", policy.Admin, s.updateUser)
+	s.handle("GET /api/audit", policy.Admin, s.listAudit)
 	return s
 }
 

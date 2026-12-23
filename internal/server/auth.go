@@ -48,6 +48,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	token, u, err := s.auth.Login(r.Context(), in.Username, in.Password, remoteHost(r))
 	switch {
 	case errors.Is(err, auth.ErrBadLogin):
+		// Only attempts that reach the password check are recorded, so a flood of refused
+		// ones cannot fill the database.
+		s.record(r, u, "auth.login_failed", "", map[string]any{"address": remoteHost(r)})
 		writeError(w, http.StatusUnauthorized, err.Error())
 		return
 	case errors.Is(err, auth.ErrLocked):
@@ -63,6 +66,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			s.log.Error("ending the old session", "error", err)
 		}
 	}
+	s.record(r, u, "auth.login", "", map[string]any{"address": remoteHost(r)})
 	http.SetCookie(w, s.cookie(r, token, int(auth.SessionTTL.Seconds())))
 	writeJSON(w, http.StatusOK, toUser(u))
 }
@@ -72,6 +76,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, sess session) {
 		s.fail(w, r, err)
 		return
 	}
+	s.record(r, sess.user, "auth.logout", "", nil)
 	http.SetCookie(w, s.cookie(r, "", -1))
 	w.WriteHeader(http.StatusNoContent)
 }
