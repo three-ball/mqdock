@@ -121,6 +121,9 @@ func (k *Kafka) client(ctx context.Context) (*kgo.Client, error) {
 
 // Publish waits until all in-sync replicas have the record.
 func (k *Kafka) Publish(ctx context.Context, m Message, opt PublishOpts) error {
+	if m.QoS != 0 || m.Retained || m.ContentType != "" || m.CorrelationData != nil {
+		return errors.New("qos, retain, content type and correlation data are MQTT settings")
+	}
 	cl, err := k.client(ctx)
 	if err != nil {
 		return err

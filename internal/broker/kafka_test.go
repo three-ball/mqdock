@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -15,36 +14,12 @@ import (
 	"github.com/three-ball/mqdock/internal/config"
 )
 
-// kafkaConn builds a connection from the environment, or skips the test.
-func kafkaConn(t *testing.T, mech, password string) *config.Connection {
-	t.Helper()
-	brokers := os.Getenv("MQDOCK_TEST_KAFKA_BROKERS")
-	if brokers == "" {
-		t.Skip("set MQDOCK_TEST_KAFKA_BROKERS to run against a real Kafka")
-	}
-	var list []string
-	for b := range strings.SplitSeq(brokers, ",") {
-		list = append(list, "'"+b+"'")
-	}
-	yaml := fmt.Sprintf("connections:\n- name: k\n  kind: kafka\n  brokers: [%s]\n", strings.Join(list, ","))
-	if user := os.Getenv("MQDOCK_TEST_KAFKA_USER"); user != "" {
-		t.Setenv("MQDOCK_TEST_PW", password)
-		yaml += fmt.Sprintf("  sasl: {mechanism: %s, username: '%s', password: {env: MQDOCK_TEST_PW}}\n", mech, user)
-	}
-	file := filepath.Join(t.TempDir(), "c.yaml")
-	if err := os.WriteFile(file, []byte(yaml), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	conns, err := config.Load(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return conns[0]
-}
+// The connection most tests use; TestKafkaDriver runs on every Kafka connection.
+const mainKafka = "kafka-userpass"
 
-func openKafka(t *testing.T, mech, password string) *Kafka {
+func openKafka(t *testing.T, c *config.Connection) *Kafka {
 	t.Helper()
-	k, err := NewKafka(kafkaConn(t, mech, password))
+	k, err := NewKafka(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,11 +27,9 @@ func openKafka(t *testing.T, mech, password string) *Kafka {
 	return k
 }
 
-func password() string { return os.Getenv("MQDOCK_TEST_KAFKA_PASSWORD") }
-
 func admin(t *testing.T) *kadm.Client {
 	t.Helper()
-	cl, err := openKafka(t, "plain", password()).connect(t.Context())
+	cl, err := openKafka(t, testConn(t, mainKafka)).connect(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,29 +64,33 @@ func kafkaTopic(t *testing.T, partitions int32) string {
 }
 
 func TestKafkaDriver(t *testing.T) {
-	for _, mech := range []string{"plain", "scram-sha-512"} {
-		t.Run(mech, func(t *testing.T) {
-			testDriver(t, suite{
-				open: func(t *testing.T) Driver { return openKafka(t, mech, password()) },
-				badLogin: func(t *testing.T) Driver {
-					if os.Getenv("MQDOCK_TEST_KAFKA_USER") == "" {
-						t.Skip("no login configured")
-					}
-					return openKafka(t, mech, "wrong")
-				},
+	for _, name := range testNames(t, config.Kafka) {
+		t.Run(name, func(t *testing.T) {
+			conn := testConn(t, name)
+			s := suite{
+				open:  func(t *testing.T) Driver { return openKafka(t, testConn(t, name)) },
 				topic: func(t *testing.T) string { return kafkaTopic(t, 1) },
-				cuttable: func(t *testing.T) (Driver, func(bool)) {
-					k, c := openKafka(t, mech, password()), &cutter{}
+			}
+			if conn.SASL != nil {
+				s.badLogin = func(t *testing.T) Driver { return openKafka(t, wrongPassword(t, name)) }
+			}
+			// The cutting dialer replaces the TLS dialer, and losing the network looks the
+			// same with or without TLS.
+			if conn.TLS == nil {
+				s.cuttable = func(t *testing.T) (Driver, func(bool)) {
+					k, c := openKafka(t, testConn(t, name)), &cutter{}
 					k.dial = c.dial
 					return k, c.cut
-				},
-			})
+				}
+			}
+			testDriver(t, s)
+			testRefusedTLS(t, conn, func(c *config.Connection) (Driver, error) { return NewKafka(c) })
 		})
 	}
 }
 
 func TestKafkaStartAndRecordFields(t *testing.T) {
-	k := openKafka(t, "plain", password())
+	k := openKafka(t, testConn(t, mainKafka))
 	topic := kafkaTopic(t, 3)
 	two := int32(2)
 	send := func(value string) {
@@ -154,7 +131,7 @@ func TestKafkaStartAndRecordFields(t *testing.T) {
 }
 
 func TestKafkaUnknownTopicAndNoGroups(t *testing.T) {
-	k := openKafka(t, "plain", password())
+	k := openKafka(t, testConn(t, mainKafka))
 	adm := admin(t)
 	groups := func() []string {
 		g, err := adm.ListGroups(t.Context())

@@ -22,16 +22,19 @@ type Header struct {
 
 // Message as published or received.
 type Message struct {
-	Topic      string
-	Key        []byte // Kafka only; nil means no key
-	Value      []byte
-	Headers    []Header
-	Partition  int32     // Kafka, received messages
-	Offset     int64     // Kafka, received messages
-	QoS        byte      // MQTT only
-	Retained   bool      // MQTT only
-	BrokerTime time.Time // the record timestamp, zero if the broker has none
-	ReceivedAt time.Time // when mqdock got it; ordering and latency use this one
+	Topic     string
+	Key       []byte // Kafka only; nil means no key
+	Value     []byte
+	Headers   []Header
+	Partition int32 // Kafka, received messages
+	Offset    int64 // Kafka, received messages
+	QoS       byte  // MQTT only
+	Retained  bool  // MQTT only
+	// MQTT 5 only, like Headers on MQTT (user properties, text values).
+	ContentType     string
+	CorrelationData []byte
+	BrokerTime      time.Time // the record timestamp, zero if the broker has none
+	ReceivedAt      time.Time // when mqdock got it; ordering and latency use this one
 }
 
 // Status of the connection behind a subscription.

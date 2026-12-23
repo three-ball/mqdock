@@ -77,6 +77,7 @@ type Message struct {
     Headers    []Header  // Kafka headers, MQTT 5 user properties; rỗng với MQTT 3.1.1
     Partition  int32; Offset int64 // chỉ Kafka
     QoS        byte; Retained bool // chỉ MQTT
+    ContentType string; CorrelationData []byte // chỉ MQTT 5
     BrokerTime time.Time // giờ broker ghi, rỗng nếu không có
     ReceivedAt time.Time // giờ mqdock nhận; UI sắp xếp và tính latency theo giờ này
 }
@@ -137,7 +138,10 @@ Theo từng driver:
 
   - Client ID là `mqdock-<rand>`, không để lại session bền trên broker.
   - `Ready` khi nhận SUBACK không có mã lỗi. Cả hai thư viện tự nối lại; driver subscribe lại trong callback kết nối.
-  - Integration test chạy cùng một bộ test cho cả hai phiên bản, trên EMQX của compose demo.
+  - Subscribe ở QoS 2, để message đến đúng QoS lúc publish.
+  - Publish QoS 0 là gửi rồi quên: kết nối vừa đứt mà thư viện chưa biết thì vẫn báo thành công. Muốn chắc broker đã nhận thì dùng QoS 1 hoặc 2.
+  - TLS: URL `mqtts://`. Không có khối `tls` thì dùng CA của hệ thống; `ca_file` cho CA riêng, `cert_file` + `key_file` cho mTLS.
+  - Integration test chạy cùng một bộ test cho cả hai phiên bản, trên mọi connection khai trong `MQDOCK_TEST_CONFIG`.
 - **Redis (go-redis)**:
   - Pub/sub dùng `SUBSCRIBE`/`PSUBSCRIBE`. `Ready` khi nhận xác nhận subscribe.
   - go-redis tự nối lại và subscribe lại. Trạng thái lấy từ lỗi nhận và từ xác nhận subscribe lần sau.
