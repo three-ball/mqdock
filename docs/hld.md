@@ -4,6 +4,8 @@ Dựa trên [requirements.md](requirements.md) bản 2026-12-22. Khi requirement
 
 Trạng thái: **đã duyệt 2026-12-22**.
 
+Đã có trong code (v0.2): `serve`, user local, role, audit, connection từ file, stream SSE, publish, web UI (Workspace, Connections, Users, Audit). Chưa có: OIDC, flow và template trên UI, Redis, connection tạo trên UI và master key, `/metrics`, `rotate-key`. Các mục bên dưới mô tả thiết kế đầy đủ, gồm cả phần chưa làm.
+
 ## 1. Tổng quan
 
 Một binary Go chạy hai chế độ:
@@ -407,7 +409,8 @@ flowchart LR
 - Image: build multi-stage (node build UI, rồi go build, rồi distroless), chạy UID non-root, có `HEALTHCHECK` gọi `mqdock healthcheck` (distroless không có shell hay curl).
 - Biến môi trường chính: `MQDOCK_LISTEN_ADDR` (binary mặc định `127.0.0.1:8080`; image đặt sẵn `0.0.0.0:8080`, vì bind loopback trong container thì host không vào được. Compose mẫu publish `127.0.0.1:8080:8080` để chỉ mở trên host), `MQDOCK_DATA_DIR`, `MQDOCK_CONFIG`, `MQDOCK_MASTER_KEY_FILE`, `MQDOCK_ADMIN_USER`, `MQDOCK_ADMIN_PASSWORD_FILE`, `MQDOCK_OIDC_*`, `MQDOCK_CONNECTION_HOST_ALLOWLIST`, `MQDOCK_RUN_RETENTION`, `MQDOCK_VAR_*` (biến cho flow và template).
 - Một replica. SQLite không chạy được nhiều replica. Nếu cần HA thì phải chuyển sang Postgres (xem M1).
-- `docker-compose.demo.yml`: EMQX (rule engine → Kafka bridge cấu hình sẵn), Kafka KRaft một node, Redis, mqdock, và một flow mẫu pass ngay.
+- Image đặt `MQDOCK_DATA_DIR=/data`; thư mục này thuộc user non-root nên volume mới gắn vào ghi được.
+- `docker-compose.demo.yml`: EMQX (rule engine → Kafka bridge cấu hình sẵn), Kafka KRaft một node, service `web` (`serve`, volume `web-data`), và flow mẫu chạy bằng service `mqdock`. Không có mật khẩu mặc định: user đầu tiên tạo bằng `exec web mqdock user create`. Redis thêm vào khi có driver.
 
 ## 10. Failure mode
 

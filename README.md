@@ -1,12 +1,12 @@
 # mqdock
 
-A self-hosted web client for MQTT, Kafka and Redis. Your team opens one page to publish and watch messages on all three, and to follow one message as it moves from broker to broker.
+A self-hosted web client for MQTT and Kafka. Your team opens one page to publish and watch messages, and to follow one message as it moves from broker to broker.
 
-> **Early development.** Today mqdock is a command line: it publishes and watches messages on Kafka and MQTT, and tests a message path between them. The web UI is not built yet, so the screenshots show its design.
+> **Early development.** The web UI and the command line work for MQTT 5, MQTT 3.1.1 and Kafka. Redis, tests in the UI and single sign-on are not built yet (see the roadmap).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
-  <img src="docs/images/workspace-light.png" alt="Design of the mqdock workspace: messages from MQTT, Kafka and Redis in one table, with lines linking the rows that belong to the same device">
+  <img src="docs/images/workspace-light.png" alt="The mqdock workspace: an MQTT topic and a Kafka topic side by side on one time line, one device ID followed from the first to the second, and the details of the selected message">
 </picture>
 
 ## Quick start
@@ -14,10 +14,27 @@ A self-hosted web client for MQTT, Kafka and Redis. Your team opens one page to 
 You need Docker with Compose. From a clone of this repository:
 
 ```bash
-docker compose -f docker-compose.demo.yml run --rm --build mqdock
+docker compose -f docker-compose.demo.yml up -d --build web
 ```
 
-The first run downloads the images and builds mqdock, which takes a few minutes. It starts EMQX and Kafka, with a rule that forwards device telemetry from MQTT to Kafka, then runs [the sample test](examples/telemetry.yaml): publish to EMQX and expect the message in Kafka within 2 seconds.
+The first run downloads the images and builds mqdock, which takes a few minutes. It starts EMQX and Kafka, with a rule that forwards device telemetry from MQTT to Kafka, and the web UI. Add the first user, choosing a password of 10 characters or more:
+
+```bash
+docker compose -f docker-compose.demo.yml exec web mqdock user create admin -role admin
+```
+
+Open <http://localhost:8080> and sign in. Then:
+
+1. **Add source**: connection `emqx`, topic filter `test/device/+/telemetry`.
+2. **Add source**: connection `kafka`, topic `cpe.telemetry`.
+3. **Publish**: connection `emqx`, topic `test/device/aa01/telemetry`, any payload.
+4. Type `aa01` in the search box to follow it from MQTT to Kafka.
+
+The same demo runs [a sample test](examples/telemetry.yaml) from the command line: publish to EMQX and expect the message in Kafka within 2 seconds.
+
+```bash
+docker compose -f docker-compose.demo.yml run --rm mqdock
+```
 
 ```
 flow telemetry-emqx-to-kafka  run x7k2m9qpfr4d
@@ -32,19 +49,34 @@ Watch the Kafka topic until Ctrl+C:
 docker compose -f docker-compose.demo.yml run --rm mqdock tail kafka cpe.telemetry
 ```
 
-Publish from a second terminal, and the first one shows the message:
-
-```bash
-docker compose -f docker-compose.demo.yml run --rm mqdock pub emqx test/device/aa01/telemetry -m '{"rssi":-51}'
-```
-
-Stop the demo and delete its data:
+Stop the demo and delete its data, users included:
 
 ```bash
 docker compose -f docker-compose.demo.yml down -v
 ```
 
-The ports are open on your machine only: MQTT 1883, Kafka 29092, EMQX dashboard 18083. If one is taken, set `DEMO_MQTT_PORT`, `DEMO_KAFKA_PORT` or `DEMO_EMQX_UI_PORT`. The demo has no passwords or TLS, so don't reuse its settings in production.
+The ports are open on your machine only: web 8080, MQTT 1883, Kafka 29092, EMQX dashboard 18083. If one is taken, set `DEMO_WEB_PORT`, `DEMO_MQTT_PORT`, `DEMO_KAFKA_PORT` or `DEMO_EMQX_UI_PORT`. The demo brokers have no passwords or TLS, so don't reuse its settings in production.
+
+## Run the web UI
+
+```bash
+docker run -d --name mqdock -p 127.0.0.1:8080:8080 \
+  -v "$PWD:/work:ro" -v mqdock-data:/data mqdock:dev serve
+docker exec -it mqdock mqdock user create admin -role admin
+```
+
+The image is the one the quick start built. `serve` reads `connections.yaml` from the current directory. Users and the audit log are kept in the `mqdock-data` volume.
+
+| Variable | Meaning |
+|---|---|
+| `MQDOCK_LISTEN_ADDR` | Address of the UI. The binary listens on `127.0.0.1:8080`; the image on `0.0.0.0:8080`, so publish the port as you want it reached |
+| `MQDOCK_DATA_DIR` | Directory of the database (`/data` in the image) |
+| `MQDOCK_CONFIG` | Path of `connections.yaml` |
+| `MQDOCK_ADMIN_USER`, `MQDOCK_ADMIN_PASSWORD_FILE` | Create the first admin at start, on an empty database |
+| `MQDOCK_TLS_CERT_FILE`, `MQDOCK_TLS_KEY_FILE` | Serve HTTPS |
+| `MQDOCK_SECURE_COOKIE` | Set it behind a reverse proxy that ends TLS. The proxy must pass the `Host` header through |
+
+Roles are `viewer` (watch), `editor` (also publish) and `admin` (also users, audit log and connection tests). Sign-ins and publishes go to the audit log, which keeps the size and hash of a payload, never the payload. Ten failed sign-ins lock a username for 15 minutes. Only an admin can change a password.
 
 ## Use it with your brokers
 
@@ -131,21 +163,13 @@ mqdock run flow.yaml -o junit > report.xml
 
 Reports copy at most 4 KiB of a message, and the JUnit one none, though a failed `assert` quotes the value it rejected.
 
-## What it will do
-
-- **Watch several brokers at once.** Messages from MQTT, Kafka and Redis share one live table. Pick a key, such as a device ID, to see its path across brokers.
-- **Stay out of the way.** It reads Kafka without a consumer group and never commits offsets. It leaves no MQTT session behind.
-- **Prevent accidental writes.** Every connection starts read-only. To publish, you list the topics that are allowed, and the server checks each message.
-- **Test a message path.** Describe it in YAML: publish here, expect a message there within 2 seconds. Run it from the UI or in CI.
-- **Work for a team.** Viewer, editor and admin roles, optional single sign-on, and an audit log that never stores payloads.
-
 ## Roadmap
 
 | Version | Contents |
 |---|---|
-| **v0.1** (this code) | Command line only: publish and watch on MQTT 5, MQTT 3.1.1 and Kafka; run MQTT to Kafka tests |
-| v0.2 | Web UI, local users, roles, audit log |
-| v0.3 | Tests in the UI with history, Redis, encrypted connections |
+| v0.1 | Command line: publish and watch on MQTT 5, MQTT 3.1.1 and Kafka; run MQTT to Kafka tests |
+| **v0.2** (this code) | Web UI, local users, roles, audit log |
+| v0.3 | Tests in the UI with history, Redis, connections added in the UI and stored encrypted |
 | v0.5 | Single sign-on (OIDC), Protobuf decoding, load mode |
 | v1.0 | Read EMQX rules and draw the message path from them |
 
@@ -177,7 +201,7 @@ go test ./...
 
 ## See the UI design
 
-The clickable mockup is one HTML file with made-up data. Build it with Python 3, then open `design/mockup.html` in a browser:
+The clickable mockup is one HTML file with made-up data, drawn before the UI was built, so it also shows parts that are still to come. Build it with Python 3, then open `design/mockup.html` in a browser:
 
 ```bash
 python3 design/build.py

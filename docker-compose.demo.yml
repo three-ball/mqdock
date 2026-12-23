@@ -40,6 +40,23 @@ services:
       timeout: 10s
       retries: 20
 
+  # The web UI. Add the first user with:
+  #   docker compose -f docker-compose.demo.yml exec web mqdock user create admin -role admin
+  web:
+    build: .
+    image: mqdock:dev
+    ports:
+      - "127.0.0.1:${DEMO_WEB_PORT:-8080}:8080"
+    environment:
+      MQDOCK_CONFIG: /examples/connections.docker.yaml
+    volumes:
+      - ./examples:/examples:ro
+      - web-data:/data
+    command: [serve]
+    depends_on:
+      emqx:
+        condition: service_healthy
+
   # Runs only when asked: docker compose -f docker-compose.demo.yml run --rm mqdock
   mqdock:
     build: .
@@ -61,3 +78,6 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+
+volumes:
+  web-data:
