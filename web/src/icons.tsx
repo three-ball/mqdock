@@ -2,6 +2,10 @@
 const paths = {
   ws: "M2 4h12M2 8h12M2 12h7",
   co: "M6 2v3M10 2v3M4 5h8v3a4 4 0 0 1-8 0zM8 12v2",
+  fl: "M4 3.500a1.500 1.500 0 1 0 0 .01M12 12.500a1.500 1.500 0 1 0 0 .01M4 5v3a3 3 0 0 0 3 3h3.500",
+  te: "M4 2h5l3 3v9H4zM9 2v3h3",
+  wt: "M8 4v4l2.500 1.500M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12",
+  sp: "M8 2a6 6 0 1 1-6 6",
   us: "M8 8a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M3 14c.4-2.700 2.300-4 5-4s4.600 1.300 5 4",
   au: "M5 3h8M5 8h8M5 13h8M2.500 3h.01M2.500 8h.01M2.500 13h.01",
   out: "M6 3H3v10h3M10 5l3 3-3 3M13 8H6",
@@ -23,7 +27,7 @@ const paths = {
 export type IconName = keyof typeof paths;
 
 export const Icon = ({ name }: { name: IconName }) => (
-  <svg className="mq-icon" viewBox="0 0 16 16" aria-hidden="true">
+  <svg className={name === "sp" ? "mq-icon spin" : "mq-icon"} viewBox="0 0 16 16" aria-hidden="true">
     <path d={paths[name]} />
   </svg>
 );

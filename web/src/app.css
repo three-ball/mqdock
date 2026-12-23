@@ -55,3 +55,17 @@ input { caret-color: var(--accent); }
 .pem textarea { resize: vertical; white-space: pre; font-size: 12px; }
 .mq-form label.file { display: inline-flex; justify-self: start; height: 30px; cursor: pointer; }
 .mq-form label.file:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Templates and flows. */
+.pad { padding: 16px; }
+p.pad { margin: 0; }
+.mq-form.narrow { max-width: 720px; }
+.mq-form pre { max-height: 240px; overflow: auto; }
+.yaml { font-size: 12px; white-space: pre; margin-bottom: 8px; }
+.mq-steps details { grid-column: 2/4; }
+.mq-steps summary { cursor: pointer; font-size: 12px; color: var(--text-muted); }
+.mq-steps pre { max-height: 200px; overflow: auto; }
+.mq-actions label.file { display: inline-flex; cursor: pointer; }
+.mq-actions label.file:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+a.mq-btn { text-decoration: none; display: inline-flex; align-items: center; }
+.outcome { display: flex; align-items: center; gap: 6px; }

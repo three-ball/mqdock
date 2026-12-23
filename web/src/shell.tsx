@@ -9,6 +9,8 @@ import { reset } from "./workspace/store";
 
 const pages: { to: string; label: string; icon: IconName; admin?: boolean }[] = [
   { to: "/workspace", label: "Workspace", icon: "ws" },
+  { to: "/flows", label: "Flows", icon: "fl" },
+  { to: "/templates", label: "Templates", icon: "te" },
   { to: "/connections", label: "Connections", icon: "co" },
   { to: "/users", label: "Users", icon: "us", admin: true },
   { to: "/audit", label: "Audit", icon: "au", admin: true },

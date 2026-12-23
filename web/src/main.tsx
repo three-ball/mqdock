@@ -8,6 +8,8 @@ import "./app.css";
 import { queryClient } from "./session";
 import { Audit } from "./screens/audit";
 import { Connections } from "./screens/connections";
+import { FlowPage, Flows } from "./screens/flows";
+import { Templates } from "./screens/templates";
 import { Users } from "./screens/users";
 import { Empty, Page, Shell } from "./shell";
 import { Workspace } from "./workspace/page";
@@ -36,6 +38,9 @@ const routes = [
     },
   }),
   page("/workspace", Workspace),
+  page("/flows", Flows),
+  page("/flows/$id", FlowPage),
+  page("/templates", Templates),
   page("/connections", Connections),
   page("/users", Users),
   page("/audit", Audit),

@@ -33,7 +33,7 @@ export function Workspace() {
   const full = sources.length >= maxSources;
   const current = selected && sources.find((s) => s.id === selected.source);
 
-  const publishing = draft.open && editor && sources.length > 0;
+  const publishing = draft.open && editor; // a template can be published with nothing watched
   const open = (row: MessageRow) => {
     setAdding(false);
     setDraft({ open: false });
@@ -160,7 +160,7 @@ export function Workspace() {
             </button>
           </>
         )}
-        {sources.length > 0 && (
+        {(sources.length > 0 || publishing) && (
           <button
             type="button"
             className="mq-btn"
