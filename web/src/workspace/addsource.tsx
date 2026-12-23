@@ -2,9 +2,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import { Icon } from "../icons";
+import { ReadKey } from "./readkey";
 import { addSource, type SourceSpec, type Start } from "./store";
 
-type Connection = { name: string; kind: "mqtt" | "kafka"; mode: string };
+type Connection = { name: string; kind: "mqtt" | "kafka" | "redis"; mode: string };
 
 export function AddSource({ onClose }: { onClose: () => void }) {
   const connections = useQuery({
@@ -13,6 +14,7 @@ export function AddSource({ onClose }: { onClose: () => void }) {
   });
   const [chosen, setChosen] = useState("");
   const [from, setFrom] = useState<Start>("latest");
+  const [keys, setKeys] = useState(false); // Redis: read a key in place of watching a channel
   const add = useMutation({ mutationFn: (spec: SourceSpec) => addSource(spec), onSuccess: onClose });
   const connection = connections.data?.find((c) => c.name === chosen) ?? connections.data?.[0];
 
@@ -57,7 +59,22 @@ export function AddSource({ onClose }: { onClose: () => void }) {
               ))}
             </select>
           </label>
-          {connection.kind === "mqtt" ? (
+          {connection.kind === "redis" && (
+            <div role="tablist" aria-label="Redis source">
+              {[false, true].map((k) => (
+                <button key={String(k)} type="button" role="tab" aria-selected={keys === k} onClick={() => setKeys(k)}>
+                  {k ? "Read a key" : "Channel"}
+                </button>
+              ))}
+            </div>
+          )}
+          {connection.kind === "redis" && keys ? null : connection.kind === "redis" ? (
+            <label>
+              Channel or pattern
+              <input key="redis" className="mq-input" name="topic" required spellCheck={false} placeholder="device:alerts" />
+              <small>A * subscribes to every matching channel</small>
+            </label>
+          ) : connection.kind === "mqtt" ? (
             <label>
               Topic filter
               <input key="mqtt" className="mq-input" name="topic" required spellCheck={false} placeholder="test/device/+/state" />
@@ -93,22 +110,27 @@ export function AddSource({ onClose }: { onClose: () => void }) {
               <small className="hint">Reads without a consumer group and never commits offsets.</small>
             </>
           )}
-          <label>
-            Only show messages containing
-            <input className="mq-input" name="filter" placeholder="Optional" spellCheck={false} />
-          </label>
-          {add.isError && (
-            <p className="er" role="alert">
-              {add.error.message}
-            </p>
+          {!(connection.kind === "redis" && keys) && (
+            <>
+              <label>
+                Only show messages containing
+                <input className="mq-input" name="filter" placeholder="Optional" spellCheck={false} />
+              </label>
+              {add.isError && (
+                <p className="er" role="alert">
+                  {add.error.message}
+                </p>
+              )}
+              <div className="mq-actions" style={{ margin: 0 }}>
+                <button className="mq-btn mq-btn--primary" disabled={add.isPending}>
+                  {add.isPending ? "Connecting" : "Add source"}
+                </button>
+              </div>
+            </>
           )}
-          <div className="mq-actions" style={{ margin: 0 }}>
-            <button className="mq-btn mq-btn--primary" disabled={add.isPending}>
-              {add.isPending ? "Connecting" : "Add source"}
-            </button>
-          </div>
         </form>
       )}
+      {connection?.kind === "redis" && keys && <ReadKey key={connection.name} connection={connection.name} />}
     </aside>
   );
 }

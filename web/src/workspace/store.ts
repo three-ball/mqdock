@@ -10,7 +10,7 @@ export type Start = "latest" | "earliest" | "offset" | "time";
 
 export type SourceSpec = {
   connection: string;
-  kind: "mqtt" | "kafka";
+  kind: "mqtt" | "kafka" | "redis";
   mode: string;
   topic: string;
   from?: Start;

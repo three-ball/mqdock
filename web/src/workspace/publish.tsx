@@ -16,14 +16,15 @@ export function PublishPanel({ draft, onClose }: { draft: Draft; onClose: () => 
   const send = useMutation({
     mutationFn: async () => {
       const kafka = c!.kind === "kafka";
+      const mqtt = c!.kind === "mqtt";
       await api("POST", `/api/connections/${encodeURIComponent(c!.name)}/publish`, {
         topic: draft.topic,
         ...(draft.base64 !== undefined ? { value_base64: draft.base64 } : { value: draft.body }),
-        headers: c!.mqtt_version === "3.1.1" ? undefined : toHeaders(draft.headers),
+        headers: c!.kind === "redis" || c!.mqtt_version === "3.1.1" ? undefined : toHeaders(draft.headers),
         key: kafka && draft.key ? draft.key : undefined,
         partition: kafka && draft.partition !== "" ? Number(draft.partition) : undefined,
-        qos: kafka ? undefined : draft.qos,
-        retain: kafka ? undefined : draft.retain,
+        qos: mqtt ? draft.qos : undefined,
+        retain: mqtt ? draft.retain : undefined,
       });
       return `Published to ${draft.topic}`;
     },
@@ -77,6 +78,7 @@ export function PublishPanel({ draft, onClose }: { draft: Draft; onClose: () => 
                 {state!.text}
               </small>
             </div>
+            {c.kind === "redis" ? null : (
             <div className="two">
               {c.kind === "kafka" ? (
                 <>
@@ -109,7 +111,10 @@ export function PublishPanel({ draft, onClose }: { draft: Draft; onClose: () => 
                 </>
               )}
             </div>
-            {c.mqtt_version === "3.1.1" ? (
+            )}
+            {c.kind === "redis" ? (
+              <p className="hint">Redis channels take a payload only.</p>
+            ) : c.mqtt_version === "3.1.1" ? (
               <p className="hint">MQTT 3.1.1 has no headers.</p>
             ) : (
               <fieldset>

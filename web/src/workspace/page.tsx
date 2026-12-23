@@ -198,7 +198,7 @@ export function Workspace() {
           <div className="mq-empty">
             <h2>Pick what to watch</h2>
             <p>
-              Add an MQTT topic or a Kafka topic. Messages from every source land in one list, ordered by the time mqdock received them, so you can follow one message from broker to broker.
+              Add an MQTT topic, a Kafka topic or a Redis channel. Messages from every source land in one list, ordered by the time mqdock received them, so you can follow one message from broker to broker.
             </p>
             <div className="mq-actions">{addButton}</div>
           </div>

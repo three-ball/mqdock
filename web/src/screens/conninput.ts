@@ -1,6 +1,6 @@
 // What the connection form sends. A secret that is left out keeps the saved one; an empty one removes it.
 
-export type Kind = "mqtt" | "kafka";
+export type Kind = "mqtt" | "kafka" | "redis";
 
 export function toInput(form: FormData, kind: Kind): Record<string, unknown> {
   const text = (name: string) => String(form.get(name) ?? "").trim();

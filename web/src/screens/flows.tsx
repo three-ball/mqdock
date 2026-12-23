@@ -124,7 +124,7 @@ export function FlowPage() {
 function describe(s: FlowStep) {
   if (s.kind === "wait") return ["Wait", ms(s.wait_ms ?? 0)];
   const within = s.within_ms ? `, within ${s.within_ms / 1000} s` : "";
-  return [s.kind === "publish" ? "Publish" : "Expect a message", `${s.conn}, ${s.topic}${within}`];
+  return [s.kind === "publish" ? "Publish" : s.key ? "Expect a key" : "Expect a message", `${s.conn}, ${s.topic}${within}`];
 }
 
 function FlowDetail({ flow }: { flow?: Flow }) {

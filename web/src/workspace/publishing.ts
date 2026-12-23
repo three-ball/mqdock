@@ -2,7 +2,7 @@
 // internal/policy so that a refusal shows while typing.
 export type Connection = {
   name: string;
-  kind: "mqtt" | "kafka";
+  kind: "mqtt" | "kafka" | "redis";
   mode: string;
   publish_allowlist?: string[] | null;
   mqtt_version?: string;
@@ -20,13 +20,13 @@ function mqttMatch(filter: string, topic: string) {
   return f.length === t.length;
 }
 
-/** Go's path.Match, for topics without a '/'. A pattern that cannot be read matches nothing. */
+/** Go's path.Match: '*' and '?' stop at a '/'. A pattern that cannot be read matches nothing. */
 function globMatch(pattern: string, topic: string) {
   const source = pattern.replace(/\\(.)|(\*)|(\?)|(\[\^?[^\]]*\])|([.+^${}()|\]\\[])/g, (_, escaped, star, one, set, special) =>
-    escaped ? `\\${escaped}` : star ? ".*" : one ? "." : (set ?? `\\${special}`),
+    escaped ? `\\${escaped}` : star ? "[^/]*" : one ? "[^/]" : (set ?? `\\${special}`),
   );
   try {
-    return !topic.includes("/") && new RegExp(`^${source}$`).test(topic);
+    return new RegExp(`^${source}$`).test(topic);
   } catch {
     return false;
   }
@@ -38,7 +38,8 @@ export function check(c: Connection, topic: string): { ok: boolean; text: string
   if (!c.can_publish) return no(`Your role cannot publish to ${c.name}.`);
   if (!topic) return no("Enter a topic");
   if (c.kind === "mqtt" && /[+#]/.test(topic)) return no("Publish topics cannot contain + or #");
-  const match = c.kind === "mqtt" ? mqttMatch : globMatch;
+  // A Kafka topic name has no '/', so the server refuses one outright.
+  const match = c.kind === "mqtt" ? mqttMatch : c.kind === "redis" ? globMatch : (p: string, t: string) => !t.includes("/") && globMatch(p, t);
   const rule = c.publish_allowlist?.find((p) => match(p, topic));
   if (rule) return { ok: true, text: `Allowed by ${rule}` };
   return no(c.publish_allowlist?.length ? `Blocked. Allowed: ${c.publish_allowlist.join(", ")}` : "Blocked. Nothing is on the publish allowlist.");

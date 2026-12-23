@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import { Icon } from "../icons";
+import { Icon, kindName } from "../icons";
 import { textOf, type MessageRow } from "./buffer";
 import { bytes, hex, pretty, shown } from "./payload";
 import { clock } from "./sources";
@@ -17,18 +17,20 @@ export function MessagePanel({ row, source, onClose, onFollow, onCopy }: Props) 
   const binary = m.value.text === undefined;
   const [chosen, setTab] = useState<Tab | null>(null);
   const tab = chosen ?? (binary ? "Hex" : pretty(m.value) === null ? "Text" : "JSON");
-  const kind = source.kind === "mqtt" ? "MQTT" : "Kafka";
+  const kind = kindName[source.kind];
 
   const facts: [string, string][] = [
     ["Source", source.connection],
-    ["Topic", m.topic],
+    [source.kind === "redis" ? "Channel" : "Topic", m.topic],
     ...(source.kind === "kafka"
       ? ([
           ["Partition", String(m.partition ?? 0)],
           ["Offset", (m.offset ?? 0).toLocaleString("en-US")],
           ["Key", m.key ? textOf(m.key) || "Binary" : "None"],
         ] as [string, string][])
-      : ([
+      : source.kind === "redis"
+        ? []
+        : ([
           ["QoS", String(m.qos ?? 0)],
           ["Retained", m.retained ? "Yes" : "No"],
         ] as [string, string][])),

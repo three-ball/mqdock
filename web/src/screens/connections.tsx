@@ -1,13 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
-import { Icon } from "../icons";
+import { Icon, kindName } from "../icons";
 import { useMe } from "../session";
 import { Empty, Page } from "../shell";
 import { ConnectionForm, type Connection, type Result } from "./connform";
 import { Side } from "./side";
 
-const broker = (c: Connection) => (c.kind === "mqtt" ? `MQTT ${c.mqtt_version || "5"}` : "Kafka");
+const broker = (c: Connection) => (c.kind === "mqtt" ? `MQTT ${c.mqtt_version || "5"}` : kindName[c.kind]);
 
 export function Connections() {
   const admin = useMe().data?.role === "admin";

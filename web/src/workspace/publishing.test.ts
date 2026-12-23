@@ -23,3 +23,10 @@ test("headers", () => {
   assert.deepEqual(toHeaders(rows), [{ name: "a", value: "1" }, { name: "b", value: "" }]);
   assert.throws(() => toHeaders([{ key: " ", value: "x" }]));
 });
+
+test("redis patterns stop at a slash but allow one", () => {
+  const redis: Connection = { name: "r", kind: "redis", mode: "read-write", publish_allowlist: ["test:*", "a/*"], can_publish: true };
+  assert.ok(check(redis, "test:alerts").ok);
+  assert.ok(check(redis, "a/b").ok);
+  assert.ok(!check(redis, "a/b/c").ok);
+});

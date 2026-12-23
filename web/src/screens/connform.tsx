@@ -110,6 +110,7 @@ export function ConnectionForm({ current, onSaved }: { current?: Connection; onS
           <select className="mq-input" value={kind} disabled={!!current} onChange={(e) => setKind(e.target.value as Kind)}>
             <option value="mqtt">MQTT</option>
             <option value="kafka">Kafka</option>
+            <option value="redis">Redis</option>
           </select>
         </label>
       </div>
@@ -121,7 +122,7 @@ export function ConnectionForm({ current, onSaved }: { current?: Connection; onS
           required
           spellCheck={false}
           defaultValue={current?.address.join(", ")}
-          placeholder={kind === "kafka" ? "kafka-1:9092, kafka-2:9092" : "emqx:1883"}
+          placeholder={kind === "kafka" ? "kafka-1:9092, kafka-2:9092" : kind === "redis" ? "redis:6379" : "emqx:1883"}
         />
       </label>
       <div className="r">
@@ -134,7 +135,7 @@ export function ConnectionForm({ current, onSaved }: { current?: Connection; onS
           <input className="mq-input" name="password" type="password" autoComplete="new-password" placeholder={current?.password_set ? "Saved, enter to replace" : ""} />
         </label>
       </div>
-      {kind === "mqtt" ? (
+      {kind === "redis" ? null : kind === "mqtt" ? (
         <label>
           MQTT version
           <select className="mq-input" name="mqtt_version" defaultValue={current?.mqtt_version ?? "5"}>
@@ -194,7 +195,7 @@ export function ConnectionForm({ current, onSaved }: { current?: Connection; onS
             required
             spellCheck={false}
             defaultValue={current?.publish_allowlist.join(", ")}
-            placeholder={kind === "mqtt" ? "test/#" : "test.*"}
+            placeholder={kind === "mqtt" ? "test/#" : kind === "redis" ? "test:*" : "test.*"}
           />
           <small>Separate patterns with commas. Everything else is blocked on the server.</small>
         </label>

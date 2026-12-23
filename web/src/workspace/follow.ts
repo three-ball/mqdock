@@ -20,7 +20,7 @@ export function trace(rows: Row[], sources: number[], needle: string, anchor?: M
   return [...found.values()].sort((a, b) => a.at - b.at || a.seq - b.seq);
 }
 
-export const duration = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+export const duration = (ms: number) => (ms < 1000 ? `${Number(ms.toFixed(1))} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 export function summary(hops: MessageRow[], sources: { id: number; topic: string }[]): string {
   if (!hops.length) return "No message contains this value yet";
@@ -31,11 +31,17 @@ export function summary(hops: MessageRow[], sources: { id: number; topic: string
   return `Reached all ${sources.length} in ${duration(hops[hops.length - 1].at - hops[0].at)}`;
 }
 
-type Watched = { id: number; kind: "mqtt" | "kafka"; topic: string };
+type Watched = { id: number; kind: "mqtt" | "kafka" | "redis"; topic: string };
 
 /** What identifies a message across brokers: a Kafka key, or what an MQTT wildcard matched. */
 function ids(r: MessageRow, s: Watched): string[] {
   if (s.kind === "kafka") return r.message.key?.text ? [r.message.key.text] : [];
+  if (s.kind === "redis") {
+    // What each * of the pattern matched.
+    if (!s.topic.includes("*")) return [];
+    const literal = (part: string) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`^${s.topic.split("*").map(literal).join("(.*)")}$`).exec(r.message.topic)?.slice(1) ?? [];
+  }
   const filter = s.topic.split("/");
   const rest = filter.indexOf("#");
   return r.message.topic.split("/").filter((_, i) => filter[i] === "+" || (rest >= 0 && i >= rest));

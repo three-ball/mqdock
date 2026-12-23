@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Glyph, Icon } from "../icons";
+import { Glyph, Icon, kindName } from "../icons";
 import type { MessageRow, Row } from "./buffer";
 import { linked } from "./follow";
 import { Lanes } from "./lanes";
@@ -46,7 +46,7 @@ export function Sources({ sources, rows, hops, following, paused }: Props) {
         const rate = rates[i];
         const hop = hops.find((h) => h.source === s.id);
         const left = `calc(112px + ${i} * ${column} + 12px)`;
-        const name = s.kind === "mqtt" ? "MQTT" : "Kafka";
+        const name = kindName[s.kind];
         const problem = s.status === "closed" ? "Stopped" : "Disconnected, retrying";
         return (
           <div key={s.id}>

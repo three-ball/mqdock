@@ -70,7 +70,8 @@ export function Lanes({ xs, links, hops, paused }: Props) {
       segments.forEach((s, i) => {
         const line = lines[i];
         const L = line.getTotalLength();
-        const x = Math.max(0, Math.min(1, (t - s.from) / Math.max(1, s.to - s.from)));
+        // Two hops at the same moment still have to arrive.
+        const x = t >= s.to ? 1 : Math.max(0, (t - s.from) / (s.to - s.from || 1));
         const l = ease(x) * L;
         const tail = Math.min(l, 70);
         line.style.strokeDasharray = `${tail} ${L * 2}`;
