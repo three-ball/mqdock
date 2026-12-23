@@ -157,6 +157,12 @@ You need Go 1.21 or later. It downloads the version named in `go.mod` when neede
 go build ./cmd/mqdock
 ```
 
+The web UI is built separately and needs Node 24. Do this first to include it in the binary:
+
+```bash
+cd web && npm ci && npm run build && cd ..
+```
+
 With the demo brokers running, the same sample test from your machine:
 
 ```bash

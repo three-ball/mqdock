@@ -1,0 +1,6 @@
+/* Only what the mockup did not need. The design itself is in ../../design. */
+.mq-signin h1 { line-height: 1.4; }
+.me > span:last-child { display: flex; }
+.mq-nav > p { padding: 4px 10px; font-size: 12px; }
+::-webkit-scrollbar-corner { background: transparent; }
+input { caret-color: var(--accent); }

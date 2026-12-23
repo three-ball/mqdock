@@ -11,7 +11,7 @@ Nguồn chuẩn, sửa ở đây rồi chạy `python3 design/build.py`:
 | `components.js` | component React tham khảo |
 | `system/src/` | README, hướng dẫn viết React, bản xem trước từng component và màn |
 
-`tokens.css`, `mockup.html` và `system/project/` là file sinh ra, không sửa tay.
+`tokens.css`, `mockup.html` và `system/project/` là file sinh ra, không sửa tay. Riêng `tokens.css` được commit vì web UI (`web/`) import nó và `app.css`; CI kiểm tra nó khớp với `tokens.json`.
 
 Bản xem trên web: https://claude.ai/artifact/82Ws8MExkNtwrWczetDhrS
 

@@ -13,6 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # tokens.css is committed for the web build; it must match tokens.json.
+      - run: python3 design/build.py && git diff --exit-code design/tokens.css
+      # Before the Go steps: the binary embeds what this builds.
+      - run: npm ci && npm run build
+        working-directory: web
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod

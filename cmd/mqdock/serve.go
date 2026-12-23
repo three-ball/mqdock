@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"github.com/three-ball/mqdock/internal/auth"
 	"github.com/three-ball/mqdock/internal/server"
 	"github.com/three-ball/mqdock/internal/store"
+	"github.com/three-ball/mqdock/web"
 )
 
 const defaultListen = "127.0.0.1:8080"
@@ -49,7 +51,12 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err := bootstrap(ctx, users, log); err != nil {
 		return err
 	}
+	ui, err := fs.Sub(web.Dist, "dist")
+	if err != nil {
+		return err
+	}
 	app := server.New(server.Options{
+		UI:   ui,
 		Auth: users, Audit: audit.New(db), Connections: conns,
 		SecureCookie: os.Getenv("MQDOCK_SECURE_COOKIE") != "", Log: log,
 	})

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"net"
@@ -35,6 +36,8 @@ type Options struct {
 	// SecureCookie marks the session cookie Secure when TLS ends at a proxy in front.
 	SecureCookie bool
 	Log          *slog.Logger // nil discards
+	// UI holds the built web pages, index.html at its root; nil serves none.
+	UI fs.FS
 }
 
 // Server routes the requests.
@@ -74,6 +77,7 @@ func New(o Options) *Server {
 		io.WriteString(w, "ok\n")
 	})
 	s.mux.HandleFunc("POST /api/auth/login", s.login)
+	s.mux.Handle("GET /", pages(o.UI))
 	s.handle("POST /api/auth/logout", policy.Viewer, s.logout)
 	s.handle("GET /api/auth/me", policy.Viewer, s.me)
 	s.handle("GET /api/users", policy.Admin, s.listUsers)

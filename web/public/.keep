@@ -1,0 +1,1 @@
+Keeps web/dist in git, so that go build works without Node. Vite copies this file back.

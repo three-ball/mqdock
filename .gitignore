@@ -3,7 +3,9 @@
 __pycache__/
 
 # Built by design/build.py
-/design/tokens.css
 /design/mockup.html
 /design/system/project/
 /mqdock-data/
+node_modules/
+/web/dist/*
+!/web/dist/.keep
