@@ -231,6 +231,17 @@ Các điểm then chốt:
 5. Hủy: hết `timeout` hoặc user bấm hủy thì cancel context, mọi subscription đóng theo.
 6. Chuẩn bị cho chạy định kỳ (D9, sau v1): engine nhận `context` và `Runner` interface, không phụ thuộc HTTP request. Scheduler sau này chỉ cần gọi engine với user hệ thống, rồi ghi `runs` như khi chạy tay.
 
+Quy tắc engine (chốt khi viết v0.1):
+
+- Trước khi đụng tới broker: kiểm connection, quyền, và `match` mà giao thức không đáp ứng được (key trên MQTT, header trên 3.1.1). Sai thì không publish gì.
+- Một `expect` subscribe lỗi thì cả flow dừng, không publish.
+- `expect` chỉ tính message đến sau lần publish đầu tiên của run. Latency tính từ lần publish gần nhất đứng trên nó mà đã gửi trước khi message đến.
+- Đồng hồ `within` bắt đầu từ step `publish` đứng ngay trên `expect`; nếu có `after` thì từ lúc step đó đạt.
+- Message đầu tiên khớp `match` quyết định kết quả; `assert` sai thì fail ngay, không chờ message khác.
+- Publish lỗi thì các step publish và wait sau đó bị bỏ qua, `expect` của publish đó cũng vậy. Step có `after` trỏ tới step không đạt thì bị bỏ qua.
+- Mất kết nối khi đang chờ thì step fail, kèm giờ bị đứt.
+- MQTT không ghi `qos` thì publish QoS 1.
+
 ### 4.3 Kết quả
 
 `RunResult { run_id, flow, started_at, duration, status, steps[] { id, status, latency_ms, matched_message (rút gọn), error } }`. Ở chế độ `serve`, kết quả lưu SQLite. Ở `run`, kết quả in ra text, JSON hoặc JUnit XML.
