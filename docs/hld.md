@@ -173,6 +173,18 @@ steps:
 timeout: 30s
 ```
 
+Quy tắc định dạng (flow mẫu: [`internal/flow/testdata/telemetry.yaml`](../internal/flow/testdata/telemetry.yaml)):
+
+- Mỗi step có `id` và đúng một trong `publish`, `expect`, `wait`. `after` chỉ trỏ tới step đứng trước.
+- `match` chọn message của mình: `key`, `header: {tên: giá trị}`, `jsonpath: {đường_dẫn: giá trị}`. Mọi điều kiện đều phải đúng.
+- `assert` là danh sách, mỗi mục có đúng một trong `exists`, `equals`, `regex`, áp lên `jsonpath`, `header`, hoặc cả payload nếu không ghi gì.
+- JSONPath chỉ gồm `$`, `.tên`, `[0]`, `["tên"]`. Chưa có wildcard, filter, `..`.
+- So sánh có phân biệt kiểu: `"1"` khác `1`; `1` bằng `1.0`.
+- Biến có sẵn: `{{run_id}}`, `{{uuid}}`, `{{now}}`, `{{random_mac}}`, `{{env.X}}`. Muốn dùng cùng một giá trị ở nhiều step thì đặt trong `vars`, vì mỗi lần viết `{{uuid}}` hay `{{random_mac}}` sinh một giá trị mới.
+- `payload_file` là text thì cũng được điền biến; file nhị phân gửi nguyên.
+- `timeout` mặc định 60s. `within` bỏ trống thì chờ tới hết `timeout`.
+- Biến lạ, thiếu file, regex hay JSONPath sai đều báo lỗi ngay khi nạp, trước khi publish.
+
 Biến và file, khác nhau giữa hai chế độ:
 
 | | CLI (`run`) | Server (`serve`) |

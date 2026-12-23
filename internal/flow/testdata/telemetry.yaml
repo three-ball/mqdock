@@ -1,0 +1,21 @@
+# A device publishes over MQTT; the broker's rule must forward it to Kafka within 2 seconds.
+name: telemetry-emqx-to-kafka
+vars:
+  mac: "{{random_mac}}"
+steps:
+  - id: send
+    publish:
+      conn: emqx
+      topic: test/device/{{mac}}/telemetry
+      payload_file: fixtures/telemetry.json
+      qos: 1
+  - id: in_kafka
+    expect:
+      conn: kafka
+      topic: cpe.telemetry
+      match: { key: "{{mac}}" }
+      assert:
+        - { jsonpath: $.rssi, exists: true }
+        - { jsonpath: $.run, equals: "{{run_id}}" }
+      within: 2s
+timeout: 30s
