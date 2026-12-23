@@ -2,7 +2,7 @@
 
 A self-hosted web client for MQTT, Kafka and Redis. Your team opens one page to publish and watch messages on all three, and to follow one message as it moves from broker to broker.
 
-> **Early development.** Only the project skeleton and the demo brokers exist today. The screenshots show the UI design, not a working app.
+> **Early development.** Today mqdock is a command line that publishes and watches messages on Kafka and MQTT. The screenshots show the UI design, not a working app.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
@@ -63,6 +63,36 @@ docker compose -f docker-compose.demo.yml down -v
 ```
 
 The ports are open on your machine only: MQTT 1883, Kafka 29092, EMQX dashboard 18083. If one is taken, set `DEMO_MQTT_PORT`, `DEMO_KAFKA_PORT` or `DEMO_EMQX_UI_PORT`. The demo has no passwords or TLS, so don't reuse its settings in production.
+
+## Publish and watch from the terminal
+
+Start the demo brokers above, build mqdock (see below), and save this as `connections.yaml`:
+
+```yaml
+connections:
+  - name: emqx
+    kind: mqtt
+    url: mqtt://localhost:1883
+    mode: read-write          # connections are read-only unless you say so
+    publish_allowlist: ["test/#"]
+  - name: kafka
+    kind: kafka
+    brokers: [localhost:29092]
+```
+
+Watch the Kafka topic in one terminal, until Ctrl+C:
+
+```bash
+./mqdock tail kafka cpe.telemetry
+```
+
+Publish to EMQX from another:
+
+```bash
+./mqdock pub emqx test/device/aa01/telemetry -m '{"rssi":-51}'
+```
+
+The first terminal shows the message with the key `aa01`. `-h` on either command lists its flags. Passwords never go in the file: write `password: {env: NAME}` or `{file: PATH}`. See the [full example](internal/config/testdata/connections.yaml).
 
 ## Build from source
 

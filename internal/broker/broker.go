@@ -95,6 +95,17 @@ type Driver interface {
 	Close() error
 }
 
+// Open returns the driver for the connection's kind. It does not connect yet.
+func Open(c *config.Connection) (Driver, error) {
+	switch c.Kind {
+	case config.Kafka:
+		return NewKafka(c)
+	case config.MQTT:
+		return NewMQTT(c)
+	}
+	return nil, fmt.Errorf("connection %q: unsupported kind %q", c.Name, c.Kind)
+}
+
 // tlsConfig returns nil when the connection does not use TLS.
 func tlsConfig(t *config.TLS) (*tls.Config, error) {
 	if t == nil {
