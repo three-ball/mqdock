@@ -1,0 +1,15 @@
+connections:
+  - name: emqx
+    kind: mqtt
+    url: mqtt://broker.test:1883
+    username: tester
+    password: { env: FAKE_PASSWORD }
+    mode: read-write
+    publish_allowlist: ["test/#"]
+  - name: kafka
+    kind: kafka
+    brokers: [broker.test:9092]
+  - name: secret
+    kind: kafka
+    brokers: [broker.test:9093]
+    min_role_read: editor

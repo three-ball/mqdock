@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -113,4 +114,59 @@ func TestFirstAdmin(t *testing.T) {
 	if res.StatusCode != 200 || strings.Contains(stderr.String(), "horse") {
 		t.Errorf("%s; log: %s", res.Status, stderr.String())
 	}
+}
+
+// With the testing stack: a publish through the API reaches a real broker.
+func TestServePublish(t *testing.T) {
+	file := os.Getenv("MQDOCK_TEST_CONFIG")
+	if file == "" {
+		t.Skip("set MQDOCK_TEST_CONFIG to run against real brokers")
+	}
+	stderr := &safeBuffer{}
+	dir := t.TempDir()
+	if code, _, errs := exec(t, "correct horse battery\n", "user", "create", "root", "-role", "admin", "-data-dir", dir); code != 0 {
+		t.Fatal(errs)
+	}
+	url, _ := startServer(t, stderr, "-config", file, "-data-dir", dir)
+	client := apiClient(t, url, "root", "correct horse battery")
+	createTopic(t, file, "kafka-userpass", "mqdock-test-api")
+	for conn, topic := range map[string]string{"kafka-mtls-userpass": "mqdock-test-api", "mqtt-mtls-userpass": "mqdock-test/api"} {
+		if status, body := client("POST", "/api/connections/"+conn+"/test", ""); status != 200 || !strings.Contains(body, `"ok":true`) {
+			t.Errorf("test %s: %d %s", conn, status, body)
+		}
+		if status, body := client("POST", "/api/connections/"+conn+"/publish", `{"topic":"`+topic+`","value":"hello"}`); status != 204 {
+			t.Errorf("publish %s: %d %s", conn, status, body)
+		}
+	}
+}
+
+// apiClient signs in and returns a function that calls the API as that user.
+func apiClient(t *testing.T, url, name, password string) func(method, path, body string) (int, string) {
+	t.Helper()
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar, Timeout: 30 * time.Second}
+	call := func(method, path, body string) (int, string) {
+		t.Helper()
+		req, err := http.NewRequest(method, url+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", url)
+		req.Header.Set("X-MQDOCK-CSRF", "1")
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		out, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode, string(out)
+	}
+	if status, body := call("POST", "/api/auth/login", `{"username":"`+name+`","password":"`+password+`"}`); status != 200 {
+		t.Fatalf("login: %d %s", status, body)
+	}
+	return call
 }

@@ -12,10 +12,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/three-ball/mqdock/internal/audit"
 	"github.com/three-ball/mqdock/internal/auth"
+	"github.com/three-ball/mqdock/internal/broker"
+	"github.com/three-ball/mqdock/internal/config"
 	"github.com/three-ball/mqdock/internal/policy"
 )
 
@@ -23,6 +26,11 @@ import (
 type Options struct {
 	Auth  *auth.Service
 	Audit *audit.Log
+	// Connections are the ones from the config file.
+	Connections []*config.Connection
+	// Open and Check reach the brokers; nil means package broker.
+	Open  func(*config.Connection) (broker.Driver, error)
+	Check func(context.Context, *config.Connection) error
 	// SecureCookie marks the session cookie Secure when TLS ends at a proxy in front.
 	SecureCookie bool
 	Log          *slog.Logger // nil discards
@@ -35,11 +43,25 @@ type Server struct {
 	secureCookie bool
 	log          *slog.Logger
 	mux          *http.ServeMux
+
+	conns []*config.Connection
+	open  func(*config.Connection) (broker.Driver, error)
+	check func(context.Context, *config.Connection) error
+
+	mu         sync.Mutex
+	publishers map[string]broker.Driver // one per connection, shared by all users
 }
 
 // New builds the handler.
 func New(o Options) *Server {
-	s := &Server{auth: o.Auth, audit: o.Audit, secureCookie: o.SecureCookie, log: o.Log, mux: http.NewServeMux()}
+	s := &Server{auth: o.Auth, audit: o.Audit, secureCookie: o.SecureCookie, log: o.Log, mux: http.NewServeMux(),
+		conns: o.Connections, open: o.Open, check: o.Check, publishers: map[string]broker.Driver{}}
+	if s.open == nil {
+		s.open = broker.Open
+	}
+	if s.check == nil {
+		s.check = broker.Check
+	}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -53,6 +75,11 @@ func New(o Options) *Server {
 	s.handle("POST /api/users", policy.Admin, s.createUser)
 	s.handle("PATCH /api/users/{id}", policy.Admin, s.updateUser)
 	s.handle("GET /api/audit", policy.Admin, s.listAudit)
+	s.handle("GET /api/connections", policy.Viewer, s.listConnections)
+	s.handle("GET /api/connections/{name}", policy.Viewer, s.getConnection)
+	s.handle("POST /api/connections/{name}/test", policy.Admin, s.testConnection)
+	// Viewers reach the handler so that their refused attempts are recorded.
+	s.handle("POST /api/connections/{name}/publish", policy.Viewer, s.publish)
 	return s
 }
 

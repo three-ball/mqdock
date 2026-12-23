@@ -106,6 +106,24 @@ func Open(c *config.Connection) (Driver, error) {
 	return nil, fmt.Errorf("connection %q: unsupported kind %q", c.Name, c.Kind)
 }
 
+// Check connects and logs in to the broker, then closes again.
+func Check(ctx context.Context, c *config.Connection) error {
+	d, err := Open(c)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	switch d := d.(type) {
+	case *Kafka:
+		_, err = d.client(ctx)
+	case *MQTT:
+		_, err = d.client(ctx)
+	default:
+		err = fmt.Errorf("connection %q: cannot be tested", c.Name)
+	}
+	return err
+}
+
 // tlsConfig returns nil when the connection does not use TLS.
 func tlsConfig(t *config.TLS) (*tls.Config, error) {
 	if t == nil {

@@ -35,7 +35,8 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if _, err := cmd.arguments(args, 0); err != nil {
 		return err
 	}
-	if _, err := cmd.connections(); err != nil {
+	conns, err := cmd.connections()
+	if err != nil {
 		return err
 	}
 	db, err := store.Open(*dataDir)
@@ -48,8 +49,12 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err := bootstrap(ctx, users, log); err != nil {
 		return err
 	}
-	return server.Serve(ctx, *listen, os.Getenv("MQDOCK_TLS_CERT_FILE"), os.Getenv("MQDOCK_TLS_KEY_FILE"),
-		server.New(server.Options{Auth: users, Audit: audit.New(db), SecureCookie: os.Getenv("MQDOCK_SECURE_COOKIE") != "", Log: log}), log)
+	app := server.New(server.Options{
+		Auth: users, Audit: audit.New(db), Connections: conns,
+		SecureCookie: os.Getenv("MQDOCK_SECURE_COOKIE") != "", Log: log,
+	})
+	defer app.Close()
+	return server.Serve(ctx, *listen, os.Getenv("MQDOCK_TLS_CERT_FILE"), os.Getenv("MQDOCK_TLS_KEY_FILE"), app, log)
 }
 
 // bootstrap makes the first admin from the environment, on a database without users.
