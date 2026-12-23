@@ -37,7 +37,7 @@ func savedDetail(c *config.Connection, in registry.Input) map[string]any {
 		}
 	}
 	address := c.Brokers
-	if c.Kind == config.MQTT {
+	if c.Kind != config.Kafka {
 		address = []string{c.URL}
 	}
 	return map[string]any{"kind": c.Kind, "address": address, "mode": c.Mode, "publish_allowlist": c.PublishAllowlist,

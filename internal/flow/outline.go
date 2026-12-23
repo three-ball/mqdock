@@ -13,6 +13,7 @@ type Outline struct {
 	Kind   string        `json:"kind"` // publish, expect or wait
 	Conn   string        `json:"conn,omitempty"`
 	Topic  string        `json:"topic,omitempty"`
+	Key    bool          `json:"key,omitempty"` // Topic names a Redis key
 	Within time.Duration `json:"-"`
 	Wait   time.Duration `json:"-"`
 }
@@ -36,6 +37,9 @@ func Outlines(data []byte) []Outline {
 			o.Kind, o.Conn, o.Topic = "publish", s.Publish.Conn, s.Publish.Topic
 		case s.Expect != nil:
 			o.Kind, o.Conn, o.Topic, o.Within = "expect", s.Expect.Conn, s.Expect.Topic, s.Expect.Within
+			if s.Expect.Key != "" {
+				o.Topic, o.Key = s.Expect.Key, true
+			}
 		}
 		out = append(out, o)
 	}

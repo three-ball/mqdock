@@ -54,14 +54,14 @@ func toConnection(c *config.Connection, u *policy.User) connectionJSON {
 	if j.PublishAllowlist == nil {
 		j.PublishAllowlist = []string{}
 	}
-	if c.Kind == config.MQTT {
+	if c.Kind != config.Kafka {
 		if address, err := url.Parse(c.URL); err == nil {
 			address.User = nil
 			j.Address = []string{address.String()}
 			if c.Source == registry.UI {
-				j.Address = []string{address.Host} // as the form takes it
+				j.Address = []string{address.Host} // as the form takes it, which has no database number
 			}
-			j.TLS = j.TLS || address.Scheme == "mqtts"
+			j.TLS = j.TLS || address.Scheme == "mqtts" || address.Scheme == "rediss"
 		}
 	}
 	if u.Role >= policy.Admin {

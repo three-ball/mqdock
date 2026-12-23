@@ -113,6 +113,7 @@ func New(o Options) *Server {
 	s.handle("DELETE /api/connections/{name}", policy.Admin, s.deleteConnection)
 	// For a connection as it is in the form, saved or not.
 	s.handle("POST /api/connection-test", policy.Admin, s.testDraft)
+	s.handle("GET /api/connections/{name}/key", policy.Viewer, s.readKey)
 	s.handle("POST /api/connections/{name}/test", policy.Admin, s.testConnection)
 	// Viewers reach the handler so that their refused attempts are recorded.
 	s.handle("POST /api/connections/{name}/publish", policy.Viewer, s.publish)

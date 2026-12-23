@@ -67,7 +67,7 @@ func testConn(t *testing.T, name string) *config.Connection {
 func wrongPassword(t *testing.T, name string) *config.Connection {
 	t.Helper()
 	testConfig(t)
-	for _, v := range []string{"KAFKA_PASSWORD", "MQTT_PASSWORD"} {
+	for _, v := range []string{"KAFKA_PASSWORD", "MQTT_PASSWORD", "REDIS_PASSWORD"} {
 		t.Setenv(v, "wrong")
 	}
 	return testConn(t, name)

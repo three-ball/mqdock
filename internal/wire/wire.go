@@ -16,7 +16,8 @@ type Bytes struct {
 	Base64 string  `json:"base64,omitempty"`
 }
 
-func toBytes(b []byte) *Bytes {
+// ToBytes is nil for nil.
+func ToBytes(b []byte) *Bytes {
 	if b == nil {
 		return nil
 	}
@@ -53,21 +54,22 @@ type Message struct {
 func FromBroker(m *broker.Message, kind string) Message {
 	j := Message{
 		ReceivedAt: m.ReceivedAt, Topic: m.Topic, Retained: m.Retained, ContentType: m.ContentType,
-		Key: toBytes(m.Key), CorrelationData: toBytes(m.CorrelationData), Value: toBytes(m.Value),
+		Key: ToBytes(m.Key), CorrelationData: ToBytes(m.CorrelationData), Value: ToBytes(m.Value),
 	}
 	if j.Value == nil {
-		j.Value = toBytes([]byte{})
+		j.Value = ToBytes([]byte{})
 	}
 	if !m.BrokerTime.IsZero() {
 		j.BrokerTime = &m.BrokerTime
 	}
-	if kind == config.Kafka {
+	switch kind {
+	case config.Kafka:
 		j.Partition, j.Offset = &m.Partition, &m.Offset
-	} else {
+	case config.MQTT:
 		j.QoS = &m.QoS
 	}
 	for _, h := range m.Headers {
-		j.Headers = append(j.Headers, Header{h.Key, toBytes(h.Value)})
+		j.Headers = append(j.Headers, Header{h.Key, ToBytes(h.Value)})
 	}
 	return j
 }

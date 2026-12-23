@@ -247,8 +247,13 @@ func TestEngineOnBrokers(t *testing.T) {
 	}
 	for _, version := range []string{"mqtt-userpass", "mqtt-mtls"} {
 		t.Run(version, func(t *testing.T) {
+			// The testing stack has no rule that writes to Redis: the demo covers that step.
+			two, _, found := strings.Cut(string(sample), "  - id: last_seen")
+			if !found {
+				t.Fatal("the sample has no last_seen step")
+			}
 			text := strings.NewReplacer("conn: emqx", "conn: "+version, "conn: kafka", "conn: kafka-userpass",
-				"payload_file: fixtures/telemetry.json", `payload: '{"rssi":-51,"run":"{{run_id}}"}'`, "within: 2s", "within: 10s").Replace(string(sample))
+				"within: 2s", "within: 10s").Replace(two + "timeout: 30s\n")
 			f, err := Load(write(t, text))
 			if err != nil {
 				t.Fatal(err)

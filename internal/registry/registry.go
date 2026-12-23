@@ -293,7 +293,8 @@ func (r *Registry) build(old *saved, in Input) (*saved, error) {
 		what   string
 		used   bool
 	}{
-		{in.Password, &s.secrets.Password, "password", p.Username != ""},
+		// Redis may have a password without a username.
+		{in.Password, &s.secrets.Password, "password", p.Username != "" || p.Kind == config.Redis},
 		{in.CA, &s.secrets.CA, "CA certificate", p.TLS},
 		{in.Cert, &s.secrets.Cert, "client certificate", p.TLS},
 		{in.Key, &s.secrets.Key, "client key", p.TLS},
@@ -316,8 +317,8 @@ func (r *Registry) build(old *saved, in Input) (*saved, error) {
 	if p.Kind != config.MQTT {
 		p.MQTTVersion = ""
 	}
-	if p.Kind == config.MQTT && len(p.Address) != 1 {
-		return nil, invalid("mqtt takes one address")
+	if p.Kind != config.Kafka && len(p.Address) != 1 {
+		return nil, invalid("%s takes one address", p.Kind)
 	}
 	conn, err := connect(*p, s.secrets)
 	if err != nil {
@@ -375,6 +376,12 @@ func connect(p Spec, s secrets) (*config.Connection, error) {
 		scheme := "mqtt://"
 		if p.TLS {
 			scheme = "mqtts://"
+		}
+		c.URL, c.Username, c.Password = scheme+p.Address[0], p.Username, password
+	case config.Redis:
+		scheme := "redis://"
+		if p.TLS {
+			scheme = "rediss://"
 		}
 		c.URL, c.Username, c.Password = scheme+p.Address[0], p.Username, password
 	}

@@ -22,6 +22,7 @@ import (
 // Expect waits for a message. Match picks it out of the traffic; Assert then judges it.
 type Expect struct {
 	Conn   string        `yaml:"conn"`
+	Key    string        `yaml:"key"` // a Redis key to wait for, in place of topic
 	Topic  string        `yaml:"topic"`
 	Match  Match         `yaml:"match"`
 	Assert []*Assert     `yaml:"assert"`
@@ -50,13 +51,16 @@ type Assert struct {
 }
 
 func (e *Expect) fill(v *vars) error {
-	if e.Conn == "" || e.Topic == "" {
-		return errors.New("expect needs conn and topic")
+	switch {
+	case e.Conn == "" || (e.Topic == "") == (e.Key == ""):
+		return errors.New("expect needs conn, and either topic or key")
+	case e.Key != "" && (e.Match.Key != nil || len(e.Match.Header) > 0 || len(e.Match.JSONPath) > 0):
+		return errors.New("a redis key has nothing to match: the key is already named")
 	}
 	if e.Within < 0 {
 		return errors.New("within must be positive")
 	}
-	v.expand(&e.Topic, e.Match.Key)
+	v.expand(&e.Topic, &e.Key, e.Match.Key)
 	e.Match.Header = v.expandMap(e.Match.Header)
 	e.Match.values = map[string]any{}
 	for path, node := range e.Match.JSONPath {

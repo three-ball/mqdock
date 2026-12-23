@@ -53,6 +53,15 @@ func (d countedDriver) Close() error {
 	return d.Driver.Close()
 }
 
+// ReadKey passes on to a driver that reads keys, which the embedding would hide.
+func (d countedDriver) ReadKey(ctx context.Context, key string) (broker.KeyValue, error) {
+	kr, ok := d.Driver.(broker.KeyReader)
+	if !ok {
+		return broker.KeyValue{}, errors.New("this connection has no keys")
+	}
+	return kr.ReadKey(ctx, key)
+}
+
 func (s *Server) counted(open func(*config.Connection) (broker.Driver, error)) func(*config.Connection) (broker.Driver, error) {
 	return func(c *config.Connection) (broker.Driver, error) {
 		d, err := open(c)

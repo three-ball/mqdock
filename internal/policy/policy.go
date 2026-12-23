@@ -70,6 +70,10 @@ func CanWrite(u *User, c *config.Connection, topic string) error {
 			if matchFilter(pattern, topic) {
 				return nil
 			}
+		case config.Redis:
+			if ok, err := path.Match(pattern, topic); ok && err == nil {
+				return nil
+			}
 		case config.Kafka:
 			// Kafka topic names have no '/', so '*' matches any run of characters.
 			if ok, err := path.Match(pattern, topic); ok && err == nil && !strings.ContainsRune(topic, '/') {

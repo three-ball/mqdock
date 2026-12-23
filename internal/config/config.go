@@ -22,6 +22,7 @@ import (
 const (
 	Kafka = "kafka"
 	MQTT  = "mqtt"
+	Redis = "redis"
 
 	ReadOnly  = "read-only"
 	ReadWrite = "read-write"
@@ -43,8 +44,8 @@ type Connection struct {
 	Brokers []string `yaml:"brokers"`
 	SASL    *SASL    `yaml:"sasl"`
 
-	// MQTT only.
-	URL         string  `yaml:"url"`          // mqtt://host:port or mqtts://host:port
+	// MQTT and Redis. MQTTVersion is MQTT's own.
+	URL         string  `yaml:"url"`          // mqtt[s]://host:port or redis[s]://host:port[/db]
 	MQTTVersion string  `yaml:"mqtt_version"` // "5" (default) or "3.1.1"
 	Username    string  `yaml:"username"`
 	Password    *Secret `yaml:"password"`
@@ -219,10 +220,10 @@ func (c *Connection) Check() (string, error) {
 		return c.checkKafka()
 	case MQTT:
 		return c.checkMQTT()
-	case "redis":
-		return "kind", errors.New("redis is not supported yet")
+	case Redis:
+		return c.checkRedis()
 	}
-	return "kind", errors.New("kind must be kafka or mqtt")
+	return "kind", errors.New("kind must be kafka, mqtt or redis")
 }
 
 func (c *Connection) checkKafka() (string, error) {
@@ -288,6 +289,40 @@ func (c *Connection) checkMQTT() (string, error) {
 	for _, p := range c.PublishAllowlist {
 		if !validFilter(p) {
 			return "publish_allowlist", fmt.Errorf("bad topic filter %q", p)
+		}
+	}
+	return "", nil
+}
+
+func (c *Connection) checkRedis() (string, error) {
+	switch {
+	case len(c.Brokers) > 0:
+		return "brokers", errors.New("brokers is for kafka; redis uses url")
+	case c.SASL != nil:
+		return "sasl", errors.New("sasl is for kafka; redis uses username and password")
+	case c.MQTTVersion != "":
+		return "mqtt_version", errors.New("mqtt_version is for mqtt")
+	}
+	// The URL is never echoed in errors: it could hold a password.
+	u, err := url.Parse(c.URL)
+	if err != nil || (u.Scheme != "redis" && u.Scheme != "rediss") || u.Hostname() == "" || u.Port() == "" || u.RawQuery != "" {
+		return "url", errors.New("url must be redis://host:port or rediss://host:port, with /N for another database")
+	}
+	if u.User != nil {
+		return "url", errors.New("put the login in username and password, not in url")
+	}
+	if p := strings.TrimPrefix(u.Path, "/"); p != "" && !regexp.MustCompile(`^[0-9]{1,4}$`).MatchString(p) {
+		return "url", errors.New("the path of a redis url is the database number")
+	}
+	if u.Scheme == "redis" && c.TLS != nil {
+		return "tls", errors.New("tls needs a rediss:// url")
+	}
+	if c.Username != "" && c.Password == nil {
+		return "username", errors.New("username needs a password")
+	}
+	for _, p := range c.PublishAllowlist {
+		if _, err := path.Match(p, ""); err != nil || p == "" {
+			return "publish_allowlist", fmt.Errorf("bad pattern %q", p)
 		}
 	}
 	return "", nil

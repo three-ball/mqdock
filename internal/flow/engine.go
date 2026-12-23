@@ -164,11 +164,23 @@ func (e *Engine) check(s *Step) (*config.Connection, error) {
 	if s.Publish != nil {
 		return c, policy.CanWrite(e.User, c, s.Publish.Topic)
 	}
+	if s.Expect.Key != "" {
+		headers := slices.ContainsFunc(s.Expect.Assert, func(a *Assert) bool { return a.Header != "" })
+		switch {
+		case c.Kind != config.Redis:
+			return c, errors.New("key: only redis has keys")
+		case headers:
+			return c, errors.New("header: a redis key has no headers")
+		}
+		return c, policy.CanRead(e.User, c)
+	}
 	// A match the protocol cannot satisfy would only show up as a timeout.
 	headers := len(s.Expect.Match.Header) > 0 || slices.ContainsFunc(s.Expect.Assert, func(a *Assert) bool { return a.Header != "" })
 	switch {
 	case c.Kind == config.MQTT && s.Expect.Match.Key != nil:
 		return c, errors.New("match.key: MQTT messages have no key")
+	case c.Kind == config.Redis && (s.Expect.Match.Key != nil || headers):
+		return c, errors.New("redis messages have no key or headers")
 	case c.Kind == config.MQTT && c.MQTTVersion == "3.1.1" && headers:
 		return c, errors.New("header: MQTT 3.1.1 has no user properties")
 	}
@@ -187,8 +199,8 @@ func (x *execution) execute(ctx context.Context) {
 	listeners := make([]*listener, len(x.run.Steps))
 	var ready sync.WaitGroup
 	for i, s := range x.run.Steps {
-		if s.Expect == nil {
-			continue
+		if s.Expect == nil || s.Expect.Key != "" {
+			continue // a key is polled, not subscribed to
 		}
 		sub, cancel := context.WithCancel(ctx)
 		l := &listener{cancel: cancel}
@@ -239,6 +251,19 @@ func (x *execution) execute(ctx context.Context) {
 			defer close(x.done[i])
 			defer l.cancel()
 			x.expect(ctx, i, l.events)
+			x.report(i)
+		}()
+	}
+
+	for i, s := range x.run.Steps {
+		if s.Expect == nil || s.Expect.Key == "" {
+			continue
+		}
+		expects.Add(1)
+		go func() {
+			defer expects.Done()
+			defer close(x.done[i])
+			x.expectKey(ctx, i)
 			x.report(i)
 		}()
 	}
@@ -459,6 +484,64 @@ func (x *execution) expect(ctx context.Context, i int, events <-chan broker.Even
 		return
 	}
 	r.Status = Passed
+}
+
+const pollEvery = 100 * time.Millisecond
+
+// expectKey polls a Redis key until it exists and passes the asserts, or time runs out. Its
+// latency is therefore up to 100 ms more than the truth.
+func (x *execution) expectKey(ctx context.Context, i int) {
+	step := x.run.Steps[i]
+	e, r := step.Expect, &x.result.Steps[i]
+	start := time.Now()
+	if tied := x.publishAbove(i); tied >= 0 {
+		<-x.sent[tied]
+		x.mu.Lock()
+		ok, at := x.published[tied], x.sentAt[tied]
+		x.mu.Unlock()
+		if !ok {
+			return // skipped
+		}
+		start = at
+	}
+	if step.After != "" {
+		if !x.dependencyPassed(step) {
+			return
+		}
+		start = time.Now()
+	}
+	reader, ok := x.drivers[x.conns[i].Name].(broker.KeyReader)
+	if !ok {
+		x.fail(i, errors.New("this connection has no keys"))
+		return
+	}
+	if e.Within > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadlineCause(ctx, start.Add(e.Within), fmt.Errorf("within %v", e.Within))
+		defer cancel()
+	}
+	problem := errors.New("the key does not exist")
+	for {
+		kv, err := reader.ReadKey(ctx, e.Key)
+		switch {
+		case ctx.Err() != nil:
+		case err != nil:
+			problem = err
+		case kv.Exists:
+			m := &broker.Message{Topic: e.Key, Value: kv.Value, ReceivedAt: time.Now()}
+			r.Message, r.Latency = m, m.ReceivedAt.Sub(start)
+			if problem = e.Check(m); problem == nil {
+				r.Status = Passed
+				return
+			}
+		}
+		select {
+		case <-time.After(pollEvery):
+		case <-ctx.Done():
+			x.fail(i, fmt.Errorf("%v: %w", context.Cause(ctx), problem))
+			return
+		}
+	}
 }
 
 func noMatch(when string, others int) error {

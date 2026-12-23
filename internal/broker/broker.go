@@ -95,6 +95,21 @@ type Driver interface {
 	Close() error
 }
 
+// KeyValue is what a Redis key holds.
+type KeyValue struct {
+	Exists    bool
+	Type      string
+	TTL       time.Duration // 0 means it does not expire
+	Value     []byte        // of a string
+	Fields    []Header      // of a hash
+	Truncated bool
+}
+
+// KeyReader is a Driver that can also read keys. Only Redis is one.
+type KeyReader interface {
+	ReadKey(ctx context.Context, key string) (KeyValue, error)
+}
+
 // Open returns the driver for the connection's kind. It does not connect yet.
 func Open(c *config.Connection) (Driver, error) {
 	switch c.Kind {
@@ -102,6 +117,8 @@ func Open(c *config.Connection) (Driver, error) {
 		return NewKafka(c)
 	case config.MQTT:
 		return NewMQTT(c)
+	case config.Redis:
+		return NewRedis(c)
 	}
 	return nil, fmt.Errorf("connection %q: unsupported kind %q", c.Name, c.Kind)
 }
@@ -118,6 +135,8 @@ func Check(ctx context.Context, c *config.Connection) error {
 		_, err = d.client(ctx)
 	case *MQTT:
 		_, err = d.client(ctx)
+	case *Redis:
+		err = d.check(ctx)
 	default:
 		err = fmt.Errorf("connection %q: cannot be tested", c.Name)
 	}

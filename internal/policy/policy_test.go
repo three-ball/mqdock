@@ -38,6 +38,8 @@ func TestCanWrite(t *testing.T) {
 		{"prefix is not a level", nil, mqtt(rw, "test/#"), "testing/a", false},
 		{"hash matches parent", nil, mqtt(rw, "test/#"), "test", true},
 		{"plus one level", nil, mqtt(rw, "test/+/up"), "test/d1/up", true},
+		{"redis glob", editor, &config.Connection{Name: "r", Kind: config.Redis, Mode: rw, MinRoleRead: config.Viewer, PublishAllowlist: []string{"test:*"}}, "test:a", true},
+		{"redis star stops at a slash", editor, &config.Connection{Name: "r", Kind: config.Redis, Mode: rw, MinRoleRead: config.Viewer, PublishAllowlist: []string{"test:*"}}, "test:a/b", false},
 		{"plus not two levels", nil, mqtt(rw, "test/+/up"), "test/d1/x/up", false},
 		{"exact not child", nil, mqtt(rw, "test/a"), "test/a/b", false},
 		{"wildcard topic", nil, mqtt(rw, "#"), "test/#", false},
