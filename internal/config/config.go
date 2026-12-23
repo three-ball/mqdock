@@ -48,13 +48,20 @@ type Connection struct {
 	MQTTVersion string  `yaml:"mqtt_version"` // "5" (default) or "3.1.1"
 	Username    string  `yaml:"username"`
 	Password    *Secret `yaml:"password"`
+
+	Source string `yaml:"-"` // "ui" for a connection saved in mqdock, else from the file
 }
 
-// TLS holds file paths. An empty block turns TLS on with the system CA pool.
+// TLS holds file paths, or the PEM text of a connection saved in mqdock. An empty block
+// turns TLS on with the system CA pool.
 type TLS struct {
 	CAFile   string `yaml:"ca_file"`
 	CertFile string `yaml:"cert_file"`
 	KeyFile  string `yaml:"key_file"`
+
+	CAPEM   string  `yaml:"-"`
+	CertPEM string  `yaml:"-"`
+	KeyPEM  *Secret `yaml:"-"`
 }
 
 // SASL is the Kafka login.
@@ -70,6 +77,9 @@ type Secret struct {
 	// A pointer, so that printing a struct that holds a Secret shows an address and not the value.
 	value *string
 }
+
+// NewSecret holds a value that did not come from the file.
+func NewSecret(value string) *Secret { return &Secret{value: &value} }
 
 // Reveal returns the secret. Call it only where the value goes to a broker.
 func (s *Secret) Reveal() string {
@@ -152,7 +162,7 @@ func parse(data []byte, dir string) ([]*Connection, error) {
 		if c == nil {
 			return nil, fail("", "is empty")
 		}
-		if key, err := c.check(); err != nil {
+		if key, err := c.Check(); err != nil {
 			return nil, fail(key, "%v", err)
 		}
 		if seen[c.Name] {
@@ -181,8 +191,8 @@ func child(n *yaml.Node, key string) *yaml.Node {
 
 var validName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// check fills the defaults and validates the fields. On error it also returns the YAML key at fault.
-func (c *Connection) check() (string, error) {
+// Check fills the defaults and validates the fields. On error it also returns the YAML key at fault.
+func (c *Connection) Check() (string, error) {
 	if !validName.MatchString(c.Name) {
 		return "name", errors.New("name is required: letters, digits, '.', '_' and '-'")
 	}
@@ -200,6 +210,9 @@ func (c *Connection) check() (string, error) {
 	}
 	if t := c.TLS; t != nil && (t.CertFile == "") != (t.KeyFile == "") {
 		return "tls", errors.New("tls needs both cert_file and key_file, or neither")
+	}
+	if t := c.TLS; t != nil && (t.CertPEM == "") != (t.KeyPEM == nil) {
+		return "tls", errors.New("tls needs both the client certificate and its key, or neither")
 	}
 	switch c.Kind {
 	case Kafka:

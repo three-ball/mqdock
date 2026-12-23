@@ -130,18 +130,28 @@ func tlsConfig(t *config.TLS) (*tls.Config, error) {
 		return nil, nil
 	}
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	pem := []byte(t.CAPEM)
 	if t.CAFile != "" {
-		pem, err := os.ReadFile(t.CAFile)
-		if err != nil {
+		var err error
+		if pem, err = os.ReadFile(t.CAFile); err != nil {
 			return nil, fmt.Errorf("ca_file: %w", err)
 		}
+	}
+	if len(pem) > 0 {
 		cfg.RootCAs = x509.NewCertPool()
 		if !cfg.RootCAs.AppendCertsFromPEM(pem) {
-			return nil, errors.New("ca_file: no certificate found")
+			return nil, errors.New("CA certificate: no certificate found in the PEM")
 		}
 	}
 	if t.CertFile != "" {
 		cert, err := tls.LoadX509KeyPair(t.CertFile, t.KeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("client certificate: %w", err)
+		}
+		cfg.Certificates = []tls.Certificate{cert}
+	}
+	if t.CertPEM != "" {
+		cert, err := tls.X509KeyPair([]byte(t.CertPEM), []byte(t.KeyPEM.Reveal()))
 		if err != nil {
 			return nil, fmt.Errorf("client certificate: %w", err)
 		}

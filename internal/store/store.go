@@ -40,6 +40,12 @@ var migrations = []string{
 	CREATE INDEX audit_log_at ON audit_log (at);
 	CREATE TRIGGER audit_log_keep_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'the audit log is append only'); END;
 	CREATE TRIGGER audit_log_keep_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'the audit log is append only'); END`,
+	// Connections made in the UI. config is JSON; secret is that row's secrets, encrypted.
+	`CREATE TABLE connections (
+		name   TEXT PRIMARY KEY COLLATE NOCASE,
+		config TEXT NOT NULL,
+		secret BLOB NOT NULL
+	)`,
 }
 
 // Open opens dir/mqdock.db, creating both, readable by the owner only.

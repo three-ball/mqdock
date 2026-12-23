@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -8,7 +9,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,6 +16,7 @@ import (
 	"github.com/three-ball/mqdock/internal/broker"
 	"github.com/three-ball/mqdock/internal/config"
 	"github.com/three-ball/mqdock/internal/policy"
+	"github.com/three-ball/mqdock/internal/registry"
 )
 
 const (
@@ -28,7 +29,7 @@ const (
 type connectionJSON struct {
 	Name             string   `json:"name"`
 	Kind             string   `json:"kind"`
-	Source           string   `json:"source"` // "file"; "ui" comes later
+	Source           string   `json:"source"` // "file" or "ui"
 	Address          []string `json:"address"`
 	Mode             string   `json:"mode"`
 	PublishAllowlist []string `json:"publish_allowlist"`
@@ -38,11 +39,14 @@ type connectionJSON struct {
 	CanPublish       bool     `json:"can_publish"`            // by the caller, on the topics in the allowlist
 	Username         string   `json:"username,omitempty"`     // admins only
 	PasswordSet      bool     `json:"password_set,omitempty"` // admins only
+	SASLMechanism    string   `json:"sasl_mechanism,omitempty"`
+	CASet            bool     `json:"ca_set,omitempty"`          // admins only
+	ClientCertSet    bool     `json:"client_cert_set,omitempty"` // admins only
 }
 
 func toConnection(c *config.Connection, u *policy.User) connectionJSON {
 	j := connectionJSON{
-		Name: c.Name, Kind: c.Kind, Source: "file", Address: c.Brokers,
+		Name: c.Name, Kind: c.Kind, Source: cmp.Or(c.Source, registry.File), Address: c.Brokers,
 		Mode: c.Mode, PublishAllowlist: c.PublishAllowlist, MinRoleRead: c.MinRoleRead,
 		TLS: c.TLS != nil, MQTTVersion: c.MQTTVersion,
 		CanPublish: u.Role >= policy.Editor && c.Mode == config.ReadWrite && len(c.PublishAllowlist) > 0,
@@ -54,6 +58,9 @@ func toConnection(c *config.Connection, u *policy.User) connectionJSON {
 		if address, err := url.Parse(c.URL); err == nil {
 			address.User = nil
 			j.Address = []string{address.String()}
+			if c.Source == registry.UI {
+				j.Address = []string{address.Host} // as the form takes it
+			}
 			j.TLS = j.TLS || address.Scheme == "mqtts"
 		}
 	}
@@ -61,6 +68,11 @@ func toConnection(c *config.Connection, u *policy.User) connectionJSON {
 		j.Username, j.PasswordSet = c.Username, c.Password != nil
 		if c.SASL != nil {
 			j.Username, j.PasswordSet = c.SASL.Username, c.SASL.Password != nil
+			j.SASLMechanism = c.SASL.Mechanism
+		}
+		if t := c.TLS; t != nil {
+			j.CASet = t.CAPEM != "" || t.CAFile != ""
+			j.ClientCertSet = t.CertPEM != "" || t.CertFile != ""
 		}
 	}
 	return j
@@ -69,23 +81,27 @@ func toConnection(c *config.Connection, u *policy.User) connectionJSON {
 // connection returns the named connection if the user may see it. One they may not see looks
 // the same as one that does not exist, and the request has then been answered.
 func (s *Server) connection(w http.ResponseWriter, name string, u *policy.User) (*config.Connection, bool) {
-	i := slices.IndexFunc(s.conns, func(c *config.Connection) bool { return c.Name == name })
-	if i < 0 || policy.CanRead(u, s.conns[i]) != nil {
-		writeError(w, http.StatusNotFound, "no such connection")
+	c := s.conns.Get(name)
+	if c == nil || policy.CanRead(u, c) != nil {
+		writeError(w, http.StatusNotFound, registry.ErrNotFound.Error())
 		return nil, false
 	}
-	return s.conns[i], true
+	return c, true
 }
 
 func (s *Server) listConnections(w http.ResponseWriter, _ *http.Request, sess session) {
 	u := sess.user.Policy()
 	out := []connectionJSON{}
-	for _, c := range s.conns {
+	for _, c := range s.conns.List() {
 		if policy.CanRead(u, c) == nil {
 			out = append(out, toConnection(c, u))
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"connections": out})
+	body := map[string]any{"connections": out}
+	if u.Role >= policy.Admin {
+		body["save_disabled"] = s.conns.Disabled() // why connections cannot be saved, or ""
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (s *Server) getConnection(w http.ResponseWriter, r *http.Request, sess session) {
@@ -206,21 +222,30 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, sess session) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type publisher struct {
+	conn   *config.Connection
+	driver broker.Driver
+}
+
 // publisher returns the shared driver of a connection. Opening does not connect.
 func (s *Server) publisher(c *config.Connection) (broker.Driver, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if d := s.publishers[c.Name]; d != nil {
-		return d, nil
-	}
 	if s.publishers == nil {
 		return nil, errors.New("the server is stopping")
+	}
+	old, ok := s.publishers[c.Name]
+	if ok && old.conn == c {
+		return old.driver, nil
 	}
 	d, err := s.open(c)
 	if err != nil {
 		return nil, err
 	}
-	s.publishers[c.Name] = d
+	if ok {
+		go old.driver.Close() // may wait for the network
+	}
+	s.publishers[c.Name] = publisher{c, d}
 	return d, nil
 }
 
@@ -231,8 +256,8 @@ func (s *Server) Close() {
 	publishers := s.publishers
 	s.publishers = nil
 	s.mu.Unlock()
-	for name, d := range publishers {
-		if err := d.Close(); err != nil {
+	for name, p := range publishers {
+		if err := p.driver.Close(); err != nil {
 			s.log.Warn("closing", "connection", name, "error", err)
 		}
 	}

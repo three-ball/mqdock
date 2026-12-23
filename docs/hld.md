@@ -4,7 +4,7 @@ Dựa trên [requirements.md](requirements.md) bản 2026-12-22. Khi requirement
 
 Trạng thái: **đã duyệt 2026-12-22**.
 
-Đã có trong code (v0.2): `serve`, user local, role, audit, connection từ file, stream SSE, publish, web UI (Workspace, Connections, Users, Audit). Chưa có: OIDC, flow và template trên UI, Redis, connection tạo trên UI và master key, `/metrics`, `rotate-key`. Các mục bên dưới mô tả thiết kế đầy đủ, gồm cả phần chưa làm.
+Đã có trong code (v0.2): `serve`, user local, role, audit, connection từ file, stream SSE, publish, web UI (Workspace, Connections, Users, Audit). Có thêm trong v0.3: connection tạo trên UI, mã hóa bằng master key, `rotate-key` (package `internal/registry`, `internal/secret`; secret của một dòng gắn với tên và cấu hình của dòng đó, đổi địa chỉ hay TLS phải nhập lại mật khẩu và client key; không lưu `key_version`). Chưa có: OIDC, flow và template trên UI, Redis, `/metrics`. Các mục bên dưới mô tả thiết kế đầy đủ, gồm cả phần chưa làm.
 
 ## 1. Tổng quan
 

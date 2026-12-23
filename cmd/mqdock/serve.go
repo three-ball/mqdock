@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -17,6 +18,9 @@ import (
 
 	"github.com/three-ball/mqdock/internal/audit"
 	"github.com/three-ball/mqdock/internal/auth"
+	"github.com/three-ball/mqdock/internal/config"
+	"github.com/three-ball/mqdock/internal/registry"
+	"github.com/three-ball/mqdock/internal/secret"
 	"github.com/three-ball/mqdock/internal/server"
 	"github.com/three-ball/mqdock/internal/store"
 	"github.com/three-ball/mqdock/web"
@@ -37,7 +41,11 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if _, err := cmd.arguments(args, 0); err != nil {
 		return err
 	}
-	conns, err := cmd.connections()
+	conns, err := serveConnections(cmd)
+	if err != nil {
+		return err
+	}
+	key, noKey, err := masterKey()
 	if err != nil {
 		return err
 	}
@@ -51,17 +59,84 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err := bootstrap(ctx, users, log); err != nil {
 		return err
 	}
+	registry, err := registry.New(ctx, registry.Options{
+		DB: db, File: conns, Key: key, NoKey: noKey,
+		Hosts: strings.FieldsFunc(os.Getenv("MQDOCK_CONNECTION_HOST_ALLOWLIST"), func(r rune) bool { return r == ',' || r == ' ' }),
+	})
+	if err != nil {
+		return err
+	}
+	for _, problem := range registry.Problems() {
+		log.Error("a saved connection is left out", "reason", problem)
+	}
 	ui, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
 		return err
 	}
 	app := server.New(server.Options{
 		UI:   ui,
-		Auth: users, Audit: audit.New(db), Connections: conns,
+		Auth: users, Audit: audit.New(db), Registry: registry,
 		SecureCookie: os.Getenv("MQDOCK_SECURE_COOKIE") != "", Log: log,
 	})
 	defer app.Close()
 	return server.Serve(ctx, *listen, os.Getenv("MQDOCK_TLS_CERT_FILE"), os.Getenv("MQDOCK_TLS_KEY_FILE"), app, log)
+}
+
+// serveConnections reads the config file. The server can do without one, since connections
+// can also be made in the UI, but not without a file that was asked for.
+func serveConnections(cmd command) ([]*config.Connection, error) {
+	conns, err := cmd.connections()
+	asked := os.Getenv("MQDOCK_CONFIG") != ""
+	cmd.flags.Visit(func(f *flag.Flag) { asked = asked || f.Name == "config" })
+	if errors.Is(err, fs.ErrNotExist) && !asked {
+		return nil, nil
+	}
+	return conns, err
+}
+
+// masterKey reads the key that encrypts saved secrets, or says why there is none.
+func masterKey() (*secret.Key, string, error) {
+	file := os.Getenv("MQDOCK_MASTER_KEY_FILE")
+	if file == "" {
+		return nil, "set MQDOCK_MASTER_KEY_FILE on the server to save connections here", nil
+	}
+	key, err := secret.Load(file)
+	if err != nil {
+		return nil, "", fmt.Errorf("MQDOCK_MASTER_KEY_FILE: %w", err)
+	}
+	return key, "", nil
+}
+
+// rotateKey encrypts the saved secrets under a new key.
+func rotateKey(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	cmd := newCommand("rotate-key", "", stderr)
+	next := cmd.flags.String("new-key-file", "", "`file` with the new master key; the old one is read from MQDOCK_MASTER_KEY_FILE")
+	dataDir := dataDirFlag(cmd.flags)
+	if _, err := cmd.arguments(args, 0); err != nil {
+		return err
+	}
+	old, noKey, err := masterKey()
+	if err != nil {
+		return err
+	}
+	if old == nil {
+		return errors.New(noKey)
+	}
+	to, err := secret.Load(*next)
+	if err != nil {
+		return fmt.Errorf("-new-key-file: %w", err)
+	}
+	db, err := store.Open(*dataDir)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	n, err := registry.Rotate(ctx, db, old, to)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "encrypted %d connections with the new key; start the server with MQDOCK_MASTER_KEY_FILE=%s\n", n, *next)
+	return nil
 }
 
 // bootstrap makes the first admin from the environment, on a database without users.

@@ -242,3 +242,32 @@ func TestLimitsAndEnd(t *testing.T) {
 		}
 	})
 }
+
+func TestCloseConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{}
+		m := New(f.open)
+		defer m.Close()
+		s, err := m.NewStream(owner(1, "a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.AddTail(context.Background(), viewer, open_, broker.Selector{Topic: "t"}); err != nil {
+			t.Fatal(err)
+		}
+		r, err := s.Attach(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.CloseConnection("another")
+		m.CloseConnection(open_.Name)
+		events := next(t, r)
+		if len(events) != 1 || !strings.Contains(string(events[0].Data), `"closed"`) {
+			t.Fatalf("%+v", events)
+		}
+		synctest.Wait()
+		if f.shut != 1 || len(m.tails) != 0 {
+			t.Error("the tail lives on:", f.shut, m.tails)
+		}
+	})
+}

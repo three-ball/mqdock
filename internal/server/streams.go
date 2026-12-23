@@ -88,6 +88,10 @@ func (s *Server) addTail(w http.ResponseWriter, r *http.Request, sess session) {
 		writeError(w, http.StatusNotFound, err.Error())
 	case err != nil:
 		writeError(w, http.StatusBadGateway, err.Error())
+	case s.conns.Get(conn.Name) != conn:
+		// Changed while connecting: the tail uses settings that no longer exist.
+		stream.RemoveTail(id)
+		writeError(w, http.StatusConflict, "the connection was changed, add the source again")
 	case !s.revoked(w, r, sess, stream):
 		writeJSON(w, http.StatusCreated, map[string]int{"id": id})
 	}

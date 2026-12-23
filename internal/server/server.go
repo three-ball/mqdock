@@ -22,13 +22,15 @@ import (
 	"github.com/three-ball/mqdock/internal/client"
 	"github.com/three-ball/mqdock/internal/config"
 	"github.com/three-ball/mqdock/internal/policy"
+	"github.com/three-ball/mqdock/internal/registry"
 )
 
 // Options of the server.
 type Options struct {
 	Auth  *auth.Service
 	Audit *audit.Log
-	// Connections are the ones from the config file.
+	// Registry holds the connections. Nil means one with Connections only, saving nothing.
+	Registry    *registry.Registry
 	Connections []*config.Connection
 	// Open and Check reach the brokers; nil means package broker.
 	Open  func(*config.Connection) (broker.Driver, error)
@@ -48,7 +50,7 @@ type Server struct {
 	log          *slog.Logger
 	mux          *http.ServeMux
 
-	conns []*config.Connection
+	conns *registry.Registry
 	open  func(*config.Connection) (broker.Driver, error)
 	check func(context.Context, *config.Connection) error
 
@@ -56,13 +58,16 @@ type Server struct {
 	heartbeat time.Duration
 
 	mu         sync.Mutex
-	publishers map[string]broker.Driver // one per connection, shared by all users
+	publishers map[string]publisher // one per connection, shared by all users
 }
 
 // New builds the handler.
 func New(o Options) *Server {
 	s := &Server{auth: o.Auth, audit: o.Audit, secureCookie: o.SecureCookie, log: o.Log, mux: http.NewServeMux(),
-		conns: o.Connections, open: o.Open, check: o.Check, publishers: map[string]broker.Driver{}}
+		conns: o.Registry, open: o.Open, check: o.Check, publishers: map[string]publisher{}}
+	if s.conns == nil {
+		s.conns = registry.Static(o.Connections)
+	}
 	if s.open == nil {
 		s.open = broker.Open
 	}
@@ -86,6 +91,11 @@ func New(o Options) *Server {
 	s.handle("GET /api/audit", policy.Admin, s.listAudit)
 	s.handle("GET /api/connections", policy.Viewer, s.listConnections)
 	s.handle("GET /api/connections/{name}", policy.Viewer, s.getConnection)
+	s.handle("POST /api/connections", policy.Admin, s.createConnection)
+	s.handle("PUT /api/connections/{name}", policy.Admin, s.updateConnection)
+	s.handle("DELETE /api/connections/{name}", policy.Admin, s.deleteConnection)
+	// For a connection as it is in the form, saved or not.
+	s.handle("POST /api/connection-test", policy.Admin, s.testDraft)
 	s.handle("POST /api/connections/{name}/test", policy.Admin, s.testConnection)
 	// Viewers reach the handler so that their refused attempts are recorded.
 	s.handle("POST /api/connections/{name}/publish", policy.Viewer, s.publish)

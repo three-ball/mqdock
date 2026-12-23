@@ -87,6 +87,7 @@ type Stream struct {
 }
 
 type tail struct {
+	conn   string
 	cancel context.CancelFunc
 	state  []byte // the last state event, sent again after a gap
 }
@@ -138,6 +139,24 @@ func (m *Manager) CloseUser(id int64) { m.closeWhere(func(o Owner) bool { return
 // CloseSession ends what one session is watching, for a sign-out.
 func (m *Manager) CloseSession(session string) {
 	m.closeWhere(func(o Owner) bool { return o.Session == session })
+}
+
+// CloseConnection ends every tail of a connection, which was changed or removed.
+func (m *Manager) CloseConnection(name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.streams {
+		for id, t := range s.tails {
+			if t.conn != name {
+				continue
+			}
+			data, err := json.Marshal(stateEvent{Tail: id, Status: "closed", Error: "the connection was changed or removed", At: time.Now()})
+			if err == nil {
+				s.push(t, "state", data)
+			}
+			s.drop(id)
+		}
+	}
 }
 
 // Close ends all streams and refuses new ones.
@@ -233,7 +252,7 @@ func (s *Stream) AddTail(ctx context.Context, u *policy.User, conn *config.Conne
 		}
 		return 0, err
 	}
-	s.tails[id] = &tail{cancel: cancel}
+	s.tails[id] = &tail{conn: conn.Name, cancel: cancel}
 	go s.pump(id, conn.Kind, d, events)
 	return id, nil
 }
@@ -295,10 +314,13 @@ func (s *Stream) add(tailID int, kind string, v any) {
 	}
 	s.m.mu.Lock()
 	defer s.m.mu.Unlock()
-	t := s.tails[tailID]
-	if t == nil {
-		return
+	if t := s.tails[tailID]; t != nil {
+		s.push(t, kind, data)
 	}
+}
+
+// push is add with m.mu held.
+func (s *Stream) push(t *tail, kind string, data []byte) {
 	if kind == "state" {
 		t.state = data
 	}

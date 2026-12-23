@@ -72,9 +72,23 @@ The image is the one the quick start built. `serve` reads `connections.yaml` fro
 | `MQDOCK_LISTEN_ADDR` | Address of the UI. The binary listens on `127.0.0.1:8080`; the image on `0.0.0.0:8080`, so publish the port as you want it reached |
 | `MQDOCK_DATA_DIR` | Directory of the database (`/data` in the image) |
 | `MQDOCK_CONFIG` | Path of `connections.yaml` |
+| `MQDOCK_MASTER_KEY_FILE` | Key that encrypts connections saved in the UI (below) |
+| `MQDOCK_CONNECTION_HOST_ALLOWLIST` | Where saved connections may point: host names, globs or CIDR blocks, separated by commas. Empty allows any |
 | `MQDOCK_ADMIN_USER`, `MQDOCK_ADMIN_PASSWORD_FILE` | Create the first admin at start, on an empty database |
 | `MQDOCK_TLS_CERT_FILE`, `MQDOCK_TLS_KEY_FILE` | Serve HTTPS |
 | `MQDOCK_SECURE_COOKIE` | Set it behind a reverse proxy that ends TLS. The proxy must pass the `Host` header through |
+
+### Connections made in the UI
+
+Admins can add brokers on the Connections screen once the server has a master key, 32 random bytes in base64:
+
+```bash
+(umask 077; head -c 32 /dev/urandom | base64 > master.key)
+```
+
+Point `MQDOCK_MASTER_KEY_FILE` at it. Passwords, certificates and client keys are stored encrypted and are never sent back to the browser. **Keep a copy of the key apart from the database**: without it the saved connections cannot be read, and anyone who has both can read their secrets. To change the key, stop the server and run `mqdock rotate-key -new-key-file new.key` with `MQDOCK_MASTER_KEY_FILE` still set to the old one.
+
+The key file must be readable by the user mqdock runs as, which is UID 65532 in the image.
 
 Roles are `viewer` (watch), `editor` (also publish) and `admin` (also users, audit log and connection tests). Sign-ins and publishes go to the audit log, which keeps the size and hash of a payload, never the payload. Ten failed sign-ins lock a username for 15 minutes. Only an admin can change a password.
 
