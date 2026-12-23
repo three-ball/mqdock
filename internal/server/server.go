@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/three-ball/mqdock/internal/audit"
@@ -21,8 +22,10 @@ import (
 	"github.com/three-ball/mqdock/internal/broker"
 	"github.com/three-ball/mqdock/internal/client"
 	"github.com/three-ball/mqdock/internal/config"
+	"github.com/three-ball/mqdock/internal/library"
 	"github.com/three-ball/mqdock/internal/policy"
 	"github.com/three-ball/mqdock/internal/registry"
+	"github.com/three-ball/mqdock/internal/runner"
 )
 
 // Options of the server.
@@ -32,6 +35,12 @@ type Options struct {
 	// Registry holds the connections. Nil means one with Connections only, saving nothing.
 	Registry    *registry.Registry
 	Connections []*config.Connection
+	// Templates, Flows and Runner serve the saved payloads and test flows; all three or none.
+	Templates *library.Shelf
+	Flows     *library.Shelf
+	Runner    *runner.Runner
+	// Env looks up the variables that templates and flows may read. Nil means none.
+	Env func(name string) (string, bool)
 	// Open and Check reach the brokers; nil means package broker.
 	Open  func(*config.Connection) (broker.Driver, error)
 	Check func(context.Context, *config.Connection) error
@@ -54,6 +63,12 @@ type Server struct {
 	open  func(*config.Connection) (broker.Driver, error)
 	check func(context.Context, *config.Connection) error
 
+	templates *library.Shelf
+	flows     *library.Shelf
+	runner    *runner.Runner
+	env       func(string) (string, bool)
+	clients   atomic.Int64 // broker clients open now
+
 	streams   *client.Manager
 	heartbeat time.Duration
 
@@ -74,6 +89,8 @@ func New(o Options) *Server {
 	if s.check == nil {
 		s.check = broker.Check
 	}
+	s.open = s.counted(s.open)
+	s.templates, s.flows, s.runner, s.env = o.Templates, o.Flows, o.Runner, o.Env
 	s.streams, s.heartbeat = client.New(s.open), 15*time.Second
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
@@ -99,6 +116,9 @@ func New(o Options) *Server {
 	s.handle("POST /api/connections/{name}/test", policy.Admin, s.testConnection)
 	// Viewers reach the handler so that their refused attempts are recorded.
 	s.handle("POST /api/connections/{name}/publish", policy.Viewer, s.publish)
+	if s.runner != nil {
+		s.libraryRoutes()
+	}
 	s.handle("POST /api/streams", policy.Viewer, s.newStream)
 	s.handle("DELETE /api/streams/{id}", policy.Viewer, s.closeStream)
 	s.handle("GET /api/streams/{id}/events", policy.Viewer, s.events)

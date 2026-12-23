@@ -22,10 +22,28 @@ import (
 
 const defaultTimeout = 60 * time.Second
 
+// Limits that no sensible flow reaches, so that one cannot exhaust the server.
+const (
+	maxSteps = 50
+	maxText  = 4 << 20 // of everything the variables expand to in one rendering
+)
+
+// Options say what a flow may reach outside itself.
+type Options struct {
+	// Env looks up {{env.NAME}}. Nil means there are no such variables.
+	Env func(name string) (string, bool)
+	// Files allows payload_file, relative to Dir.
+	Files bool
+	Dir   string
+	// Template returns a saved payload by name. Nil means templates cannot be used.
+	Template func(name string) (string, bool)
+}
+
 // Flow is a checked flow file whose variables are not filled in yet.
 type Flow struct {
-	file string
+	name string // for errors
 	data []byte
+	opts Options
 }
 
 // Run is a flow with its variables filled in, for one execution.
@@ -51,6 +69,7 @@ type Publish struct {
 	Topic           string            `yaml:"topic"`
 	Payload         string            `yaml:"payload"`
 	PayloadFile     string            `yaml:"payload_file"` // relative to the flow file
+	Template        string            `yaml:"template"`     // a saved payload, on the server
 	Key             *string           `yaml:"key"`
 	Headers         map[string]string `yaml:"headers"`
 	Partition       *int32            `yaml:"partition"`
@@ -78,14 +97,20 @@ func (p *Publish) Message() (broker.Message, broker.PublishOpts) {
 	return m, broker.PublishOpts{Partition: p.Partition}
 }
 
-// Load reads and checks a flow file. It fills the variables once, to report unknown ones,
-// missing files and bad patterns before anything is published.
+// Load reads and checks a flow file, with what the command line may reach: its files and
+// the environment.
 func Load(file string) (*Flow, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
 	}
-	f := &Flow{file: file, data: data}
+	return Parse(file, data, Options{Env: os.LookupEnv, Files: true, Dir: filepath.Dir(file)})
+}
+
+// Parse checks a flow. It fills the variables once, to report unknown ones, missing files
+// and bad patterns before anything is published. name starts every error message.
+func Parse(name string, data []byte, o Options) (*Flow, error) {
+	f := &Flow{name: name, data: data, opts: o}
 	if _, err := f.Render(); err != nil {
 		return nil, err
 	}
@@ -96,7 +121,7 @@ func Load(file string) (*Flow, error) {
 func (f *Flow) Render() (*Run, error) {
 	run, err := f.render()
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", f.file, err)
+		return nil, fmt.Errorf("%s: %w", f.name, err)
 	}
 	return run, nil
 }
@@ -126,8 +151,11 @@ func (f *Flow) render() (*Run, error) {
 	case doc.Timeout == 0:
 		doc.Timeout = defaultTimeout
 	}
-	run := &Run{ID: strings.ToLower(rand.Text()[:12]), Name: doc.Name, Timeout: doc.Timeout, Steps: doc.Steps}
-	vars, err := resolveVars(&doc.Vars, run.ID)
+	if len(doc.Steps) > maxSteps {
+		return nil, fmt.Errorf("more than %d steps", maxSteps)
+	}
+	run := &Run{ID: newID(), Name: doc.Name, Timeout: doc.Timeout, Steps: doc.Steps}
+	vars, err := resolveVars(&doc.Vars, run.ID, f.opts)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +183,7 @@ func (f *Flow) render() (*Run, error) {
 			return nil, fail(fmt.Errorf("after %q: no earlier step has that id", s.After))
 		}
 		seen[s.ID] = true
-		if err := s.fill(vars, filepath.Dir(f.file)); err != nil {
+		if err := s.fill(vars); err != nil {
 			return nil, fail(fmt.Errorf("%q: %w", s.ID, err))
 		}
 	}
@@ -172,7 +200,7 @@ func child(n *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-func (s *Step) fill(vars *vars, dir string) error {
+func (s *Step) fill(vars *vars) error {
 	kinds := 0
 	for _, set := range []bool{s.Publish != nil, s.Expect != nil, s.Wait != 0} {
 		if set {
@@ -185,28 +213,41 @@ func (s *Step) fill(vars *vars, dir string) error {
 	case s.Wait < 0:
 		return errors.New("wait must be positive")
 	case s.Publish != nil:
-		return s.Publish.fill(vars, dir)
+		return s.Publish.fill(vars)
 	case s.Expect != nil:
 		return s.Expect.fill(vars)
 	}
 	return nil
 }
 
-func (p *Publish) fill(v *vars, dir string) error {
+func (p *Publish) fill(v *vars) error {
 	switch {
 	case p.Conn == "" || p.Topic == "":
 		return errors.New("publish needs conn and topic")
-	case p.Payload != "" && p.PayloadFile != "":
-		return errors.New("use payload or payload_file, not both")
+	case p.Payload != "" && p.PayloadFile != "", p.Template != "" && (p.Payload != "" || p.PayloadFile != ""):
+		return errors.New("use one of payload, payload_file and template, not both")
 	case p.QoS != nil && *p.QoS > 2:
 		return errors.New("qos must be 0, 1 or 2")
 	case p.Partition != nil && *p.Partition < 0:
 		return errors.New("partition must be 0 or more")
 	}
+	if p.Template != "" {
+		if v.opts.Template == nil {
+			return errors.New("template: saved payloads exist only in the web UI; use payload")
+		}
+		body, ok := v.opts.Template(p.Template)
+		if !ok {
+			return fmt.Errorf("no template %q", p.Template)
+		}
+		p.Payload = body
+	}
 	if p.PayloadFile != "" {
+		if !v.opts.Files {
+			return errors.New("payload_file cannot be used on the server; use payload or template")
+		}
 		path := p.PayloadFile
 		if !filepath.IsAbs(path) {
-			path = filepath.Join(dir, path)
+			path = filepath.Join(v.opts.Dir, path)
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -227,12 +268,23 @@ var reference = regexp.MustCompile(`\{\{\s*([^{}]*?)\s*\}\}`)
 
 // vars replaces {{name}}. The first unknown name is kept in err.
 type vars struct {
+	opts   Options
 	values map[string]string
+	used   int // bytes expanded so far
 	err    error
 }
 
-func resolveVars(n *yaml.Node, runID string) (*vars, error) {
-	v := &vars{values: map[string]string{"run_id": runID}}
+func newID() string { return strings.ToLower(rand.Text()[:12]) }
+
+// Expand fills the variables of one payload, as a flow would.
+func Expand(text string, env func(string) (string, bool)) (string, error) {
+	v := &vars{opts: Options{Env: env}, values: map[string]string{"run_id": newID()}}
+	v.expand(&text)
+	return text, v.err
+}
+
+func resolveVars(n *yaml.Node, runID string, o Options) (*vars, error) {
+	v := &vars{opts: o, values: map[string]string{"run_id": runID}}
 	if n.Kind == 0 {
 		return v, nil
 	}
@@ -261,7 +313,13 @@ func (v *vars) expand(fields ...*string) {
 			continue
 		}
 		*field = reference.ReplaceAllStringFunc(*field, func(match string) string {
-			return v.lookup(reference.FindStringSubmatch(match)[1])
+			if v.used > maxText {
+				v.fail(errors.New("the variables expand to more than 4 MiB"))
+				return ""
+			}
+			value := v.lookup(reference.FindStringSubmatch(match)[1])
+			v.used += len(value)
+			return value
 		})
 	}
 }
@@ -296,11 +354,11 @@ func (v *vars) lookup(name string) string {
 		b[0] = b[0]&^0x01 | 0x02 // locally administered, so never a real device
 		return fmt.Sprintf("%x", b)
 	}
-	// shortcut: any environment variable, which is right for the CLI. A server must only
-	// allow MQDOCK_VAR_* and refuse payload_file (HLD 4.1) before it runs flows.
 	if env, ok := strings.CutPrefix(name, "env."); ok {
-		if value, ok := os.LookupEnv(env); ok {
-			return value
+		if v.opts.Env != nil {
+			if value, ok := v.opts.Env(env); ok {
+				return value
+			}
 		}
 		v.fail(fmt.Errorf("environment variable %s is not set", env))
 		return ""

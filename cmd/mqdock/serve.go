@@ -13,13 +13,16 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/three-ball/mqdock/internal/audit"
 	"github.com/three-ball/mqdock/internal/auth"
 	"github.com/three-ball/mqdock/internal/config"
+	"github.com/three-ball/mqdock/internal/library"
 	"github.com/three-ball/mqdock/internal/registry"
+	"github.com/three-ball/mqdock/internal/runner"
 	"github.com/three-ball/mqdock/internal/secret"
 	"github.com/three-ball/mqdock/internal/server"
 	"github.com/three-ball/mqdock/internal/store"
@@ -69,6 +72,14 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	for _, problem := range registry.Problems() {
 		log.Error("a saved connection is left out", "reason", problem)
 	}
+	keep, err := runRetention()
+	if err != nil {
+		return err
+	}
+	runs, err := runner.New(db, keep, log)
+	if err != nil {
+		return err
+	}
 	ui, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
 		return err
@@ -76,6 +87,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	app := server.New(server.Options{
 		UI:   ui,
 		Auth: users, Audit: audit.New(db), Registry: registry,
+		Templates: library.Templates(db), Flows: library.Flows(db), Runner: runs,
+		// Only variables named for this: editors can read them through a template.
+		Env:          func(name string) (string, bool) { return os.LookupEnv("MQDOCK_VAR_" + name) },
 		SecureCookie: os.Getenv("MQDOCK_SECURE_COOKIE") != "", Log: log,
 	})
 	defer app.Close()
@@ -137,6 +151,19 @@ func rotateKey(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	}
 	fmt.Fprintf(stdout, "encrypted %d connections with the new key; start the server with MQDOCK_MASTER_KEY_FILE=%s\n", n, *next)
 	return nil
+}
+
+// runRetention reads how long the history of runs is kept, as a number of days.
+func runRetention() (time.Duration, error) {
+	v := os.Getenv("MQDOCK_RUN_RETENTION")
+	if v == "" {
+		return runner.Keep, nil
+	}
+	days, err := strconv.Atoi(strings.TrimSuffix(v, "d"))
+	if err != nil || days < 1 {
+		return 0, fmt.Errorf("MQDOCK_RUN_RETENTION: %q is not a number of days such as 30d", v)
+	}
+	return time.Duration(days) * 24 * time.Hour, nil
 }
 
 // bootstrap makes the first admin from the environment, on a database without users.

@@ -50,17 +50,25 @@ type Engine struct {
 	Connections []*config.Connection
 	User        *policy.User // nil on the command line
 	Open        func(*config.Connection) (broker.Driver, error)
+	// Guard, when set, is asked before every publish; an error stops the message.
+	Guard func(c *config.Connection, m broker.Message) error
+	// Progress, when set, hears of each step that has its result. It is called from several
+	// goroutines, one call at a time.
+	Progress func(step int, r StepResult)
 }
 
 // execution is the state of one Run.
 type execution struct {
-	run     *Run
-	result  *Result
-	conns   []*config.Connection // by step, nil for wait
-	drivers map[string]broker.Driver
-	index   map[string]int  // step id to position
-	done    []chan struct{} // closed when the step has its result
-	sent    []chan struct{} // closed when a publish step has returned or was skipped
+	guard    func(*config.Connection, broker.Message) error
+	progress func(int, StepResult)
+	progMu   sync.Mutex
+	run      *Run
+	result   *Result
+	conns    []*config.Connection // by step, nil for wait
+	drivers  map[string]broker.Driver
+	index    map[string]int  // step id to position
+	done     []chan struct{} // closed when the step has its result
+	sent     []chan struct{} // closed when a publish step has returned or was skipped
 
 	mu        sync.Mutex
 	sentAt    []time.Time // when each publish started
@@ -81,6 +89,8 @@ func (e *Engine) Run(ctx context.Context, run *Run) *Result {
 		sent:      make([]chan struct{}, n),
 		sentAt:    make([]time.Time, n),
 		published: make([]bool, n),
+		guard:     e.Guard,
+		progress:  e.Progress,
 	}
 	for i, s := range run.Steps {
 		kind := "wait"
@@ -229,6 +239,7 @@ func (x *execution) execute(ctx context.Context) {
 			defer close(x.done[i])
 			defer l.cancel()
 			x.expect(ctx, i, l.events)
+			x.report(i)
 		}()
 	}
 
@@ -246,10 +257,20 @@ func (x *execution) execute(ctx context.Context) {
 				aborted = !x.sleep(ctx, i)
 			}
 		}
+		x.report(i)
 		close(x.sent[i])
 		close(x.done[i])
 	}
 	expects.Wait()
+}
+
+func (x *execution) report(i int) {
+	if x.progress == nil {
+		return
+	}
+	x.progMu.Lock()
+	defer x.progMu.Unlock()
+	x.progress(i, x.result.Steps[i])
 }
 
 // dependencyPassed waits for the step named by after.
@@ -275,6 +296,12 @@ func (x *execution) publish(ctx context.Context, i int) bool {
 	m, opt := p.Message()
 	if p.QoS == nil && x.conns[i].Kind == config.MQTT {
 		m.QoS = 1 // wait for the broker
+	}
+	if x.guard != nil {
+		if err := x.guard(x.conns[i], m); err != nil {
+			x.fail(i, err)
+			return false
+		}
 	}
 	start := time.Now()
 	x.mu.Lock()
@@ -436,7 +463,11 @@ func (x *execution) expect(ctx context.Context, i int, events <-chan broker.Even
 
 func noMatch(when string, others int) error {
 	if others > 0 {
-		return fmt.Errorf("no matching message %s (%d others did not match)", when, others)
+		noun := "others"
+		if others == 1 {
+			noun = "other"
+		}
+		return fmt.Errorf("no matching message %s (%d %s did not match)", when, others, noun)
 	}
 	return fmt.Errorf("no message %s", when)
 }

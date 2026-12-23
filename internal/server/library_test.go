@@ -1,0 +1,156 @@
+package server
+
+import (
+	"context"
+	"log/slog"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/three-ball/mqdock/internal/audit"
+	"github.com/three-ball/mqdock/internal/broker"
+	"github.com/three-ball/mqdock/internal/config"
+	"github.com/three-ball/mqdock/internal/library"
+	"github.com/three-ball/mqdock/internal/runner"
+	"github.com/three-ball/mqdock/internal/store"
+)
+
+// echoBroker hands every published message to every subscription.
+type echoBroker struct {
+	mu   sync.Mutex
+	subs []chan broker.Event
+}
+
+func (e *echoBroker) open(*config.Connection) (broker.Driver, error) { return e, nil }
+func (e *echoBroker) Close() error                                   { return nil }
+
+func (e *echoBroker) Subscribe(context.Context, broker.Selector) (<-chan broker.Event, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ch := make(chan broker.Event, 16)
+	ch <- broker.Event{State: &broker.StateChange{Status: broker.Ready}}
+	e.subs = append(e.subs, ch)
+	return ch, nil
+}
+
+func (e *echoBroker) Publish(_ context.Context, m broker.Message, _ broker.PublishOpts) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	m.ReceivedAt = time.Now()
+	for _, ch := range e.subs {
+		ch <- broker.Event{Message: &m}
+	}
+	return nil
+}
+
+func TestTemplatesAndFlows(t *testing.T) {
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	runs, err := runner.New(db, runner.Keep, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runs.Close()
+	echo := &echoBroker{}
+	e := newEnv(t, func(o *Options) {
+		o.Connections, o.Open, o.Audit = testConnections(t), echo.open, audit.New(db)
+		o.Templates, o.Flows, o.Runner = library.Templates(db), library.Flows(db), runs
+		o.Env = func(name string) (string, bool) { return "lab", name == "SITE" }
+	})
+	viewer, editor, admin := e.login("viewer"), e.login("editor"), e.login("admin")
+
+	save := func(who string, path, body string) (int, string) {
+		c := editor
+		if who == "viewer" {
+			c = viewer
+		}
+		w := e.request(c, "POST", path, body)
+		return w.Code, w.Body.String()
+	}
+	template := `{"name":"hello","body":"{\"site\":\"{{env.SITE}}\"}"}`
+	if code, _ := save("viewer", "/api/templates", template); code != 403 {
+		t.Error("a viewer saved a template:", code)
+	}
+	if code, body := save("editor", "/api/templates", template); code != 200 {
+		t.Fatal(code, body)
+	}
+	if code, _ := save("editor", "/api/templates", template); code != 409 {
+		t.Error("a taken name:", code)
+	}
+	if code, body := save("editor", "/api/render", `{"body":"at {{env.SITE}}"}`); code != 200 || !strings.Contains(body, "at lab") {
+		t.Error(code, body)
+	}
+	if code, body := save("editor", "/api/render", `{"body":"{{env.HOME}}"}`); code != 400 {
+		t.Error("the server's environment:", code, body)
+	}
+
+	yaml := "name: round\nsteps:\n  - id: send\n    publish: { conn: emqx, topic: test/a, template: hello }\n" +
+		"  - id: back\n    expect: { conn: emqx, topic: test/a, within: 2s }\n"
+	if code, body := save("editor", "/api/flows", `{"yaml":`+strconv.Quote("name: x\nsteps:\n  - id: a\n    publish: { conn: emqx, topic: test/a, payload_file: /etc/passwd }\n")+`}`); code != 400 || strings.Contains(body, "root:") {
+		t.Error("payload_file:", code, body)
+	}
+	w := e.request(editor, "POST", "/api/flows", `{"yaml":`+strconv.Quote(yaml)+`}`)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	id := strconv.FormatInt(decode[flowJSON](t, w).ID, 10)
+	if w := e.request(viewer, "POST", "/api/flows/"+id+"/runs", ""); w.Code != 403 {
+		t.Error("a viewer ran a flow:", w.Code)
+	}
+	w = e.request(editor, "POST", "/api/flows/"+id+"/runs", "")
+	if w.Code != 202 {
+		t.Fatal(w.Code, w.Body)
+	}
+	runID := decode[struct{ ID string }](t, w).ID
+	var run runJSON
+	for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		run = decode[runJSON](t, e.request(viewer, "GET", "/api/runs/"+runID, ""))
+		if run.Status != "running" {
+			break
+		}
+		if time.Since(start) > 5*time.Second {
+			t.Fatal("still running")
+		}
+	}
+	if run.Status != "passed" || len(run.Steps) != 2 || !strings.Contains(string(run.Steps[1].Message), "lab") {
+		t.Fatalf("%+v", run)
+	}
+	log := e.request(admin, "GET", "/api/audit", "").Body.String()
+	if !strings.Contains(log, `"publish"`) || !strings.Contains(log, runID) || strings.Contains(log, `"lab"`) {
+		t.Error("audit:", log)
+	}
+	if body := e.request(viewer, "GET", "/api/flows/"+id+"/export", "").Body.String(); strings.Contains(body, "template:") {
+		t.Error("export:", body)
+	}
+	if body := e.request(nil, "GET", "/metrics", "").Body.String(); !strings.Contains(body, `mqdock_runs_total{status="passed"} 1`) {
+		t.Error("metrics:", body)
+	}
+
+	// A connection only editors may read: its message is not for viewers, now or later.
+	closed := strings.NewReplacer("name: round", "name: closed", "conn: emqx, topic: test/a, within", "conn: secret, topic: test/a, within").Replace(yaml)
+	w = e.request(editor, "POST", "/api/flows", `{"yaml":`+strconv.Quote(closed)+`}`)
+	other := strconv.FormatInt(decode[flowJSON](t, w).ID, 10)
+	runID = decode[struct{ ID string }](t, e.request(editor, "POST", "/api/flows/"+other+"/runs", "")).ID
+	for decode[runJSON](t, e.request(editor, "GET", "/api/runs/"+runID, "")).Status == "running" {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if run = decode[runJSON](t, e.request(viewer, "GET", "/api/runs/"+runID, "")); run.Steps[1].Message != nil || run.Steps[0].Status != "passed" {
+		t.Errorf("a viewer reads a restricted message: %+v", run.Steps)
+	}
+	if run = decode[runJSON](t, e.request(editor, "GET", "/api/runs/"+runID, "")); run.Steps[1].Message == nil {
+		t.Error("an editor lost the message")
+	}
+
+	// Outside the allowlist nothing runs.
+	out := strings.ReplaceAll(strings.Replace(yaml, "name: round", "name: out", 1), "test/a", "prod/a")
+	w = e.request(editor, "POST", "/api/flows", `{"yaml":`+strconv.Quote(out)+`}`)
+	third := strconv.FormatInt(decode[flowJSON](t, w).ID, 10)
+	if w := e.request(editor, "POST", "/api/flows/"+third+"/runs", ""); w.Code != 403 {
+		t.Error("published outside the allowlist:", w.Code, w.Body)
+	}
+}

@@ -2,7 +2,7 @@
 
 A self-hosted web client for MQTT and Kafka. Your team opens one page to publish and watch messages, and to follow one message as it moves from broker to broker.
 
-> **Early development.** The web UI and the command line work for MQTT 5, MQTT 3.1.1 and Kafka. Redis, tests in the UI and single sign-on are not built yet (see the roadmap).
+> **Early development.** The web UI and the command line work for MQTT 5, MQTT 3.1.1 and Kafka. Redis and single sign-on are not built yet (see the roadmap).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
@@ -72,6 +72,8 @@ The image is the one the quick start built. `serve` reads `connections.yaml` fro
 | `MQDOCK_LISTEN_ADDR` | Address of the UI. The binary listens on `127.0.0.1:8080`; the image on `0.0.0.0:8080`, so publish the port as you want it reached |
 | `MQDOCK_DATA_DIR` | Directory of the database (`/data` in the image) |
 | `MQDOCK_CONFIG` | Path of `connections.yaml` |
+| `MQDOCK_VAR_*` | `{{env.NAME}}` in a template or a flow reads `MQDOCK_VAR_NAME`, and nothing else. Every editor can read these, so put no secret in them |
+| `MQDOCK_RUN_RETENTION` | How long the history of flow runs is kept (default `30d`) |
 | `MQDOCK_MASTER_KEY_FILE` | Key that encrypts connections saved in the UI (below) |
 | `MQDOCK_CONNECTION_HOST_ALLOWLIST` | Where saved connections may point: host names, globs or CIDR blocks, separated by commas. Empty allows any |
 | `MQDOCK_ADMIN_USER`, `MQDOCK_ADMIN_PASSWORD_FILE` | Create the first admin at start, on an empty database |
@@ -90,7 +92,11 @@ Point `MQDOCK_MASTER_KEY_FILE` at it. Passwords, certificates and client keys ar
 
 The key file must be readable by the user mqdock runs as, which is UID 65532 in the image.
 
-Roles are `viewer` (watch), `editor` (also publish) and `admin` (also users, audit log and connection tests). Sign-ins and publishes go to the audit log, which keeps the size and hash of a payload, never the payload. Ten failed sign-ins lock a username for 15 minutes. Only an admin can change a password.
+### Templates and flows
+
+Editors save payloads under **Templates** and tests under **Flows**. A flow is the same YAML that `mqdock run` reads, with two differences on the server: `payload_file` is refused, and a step may name a saved payload with `template:`. **Export YAML** writes the template into the file, so that the command line can run it. Up to two runs per user at a time, five minutes at most. `/metrics` has counts of runs and open broker clients, in the Prometheus format, without a sign-in.
+
+Roles are `viewer` (watch), `editor` (also publish, run flows, save templates) and `admin` (also users, audit log and connection tests). Sign-ins and publishes go to the audit log, which keeps the size and hash of a payload, never the payload. Ten failed sign-ins lock a username for 15 minutes. Only an admin can change a password.
 
 ## Use it with your brokers
 

@@ -152,7 +152,7 @@ func TestEngine(t *testing.T) {
 		"message too late":               {&fake{route: later(400 * time.Millisecond)}, send + check, []string{"passed", "failed: no message within 200ms"}},
 		"no message":                     {&fake{}, send + check, []string{"passed", "failed: no message within 200ms"}},
 		"other device only": {&fake{route: func(f *fake, _ broker.Message) { f.deliver("out", "d2", `{"n":1}`) }}, send + check,
-			[]string{"passed", "failed: (1 others did not match)"}},
+			[]string{"passed", "failed: (1 other did not match)"}},
 		"wrong content": {&fake{route: func(f *fake, _ broker.Message) {
 			f.deliver("out", "d2", `{"n":1}`)
 			f.deliver("out", "d1", `{"n":2}`)

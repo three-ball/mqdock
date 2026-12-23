@@ -46,6 +46,40 @@ var migrations = []string{
 		config TEXT NOT NULL,
 		secret BLOB NOT NULL
 	)`,
+	// Saved payloads, test flows and their history. A run keeps the names it had, and goes
+	// when its flow does.
+	`CREATE TABLE templates (
+		id   INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		body TEXT NOT NULL
+	);
+	CREATE TABLE flows (
+		id   INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		yaml TEXT NOT NULL
+	);
+	CREATE TABLE runs (
+		id          TEXT PRIMARY KEY,
+		flow_id     INTEGER NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+		user_id     INTEGER NOT NULL,
+		username    TEXT NOT NULL,
+		status      TEXT NOT NULL, -- running, passed, failed, cancelled or aborted
+		started_at  INTEGER NOT NULL, -- unix milliseconds
+		duration_ms INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE INDEX runs_flow ON runs (flow_id, started_at);
+	CREATE TABLE run_steps (
+		run_id     TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+		n          INTEGER NOT NULL,
+		step_id    TEXT NOT NULL,
+		kind       TEXT NOT NULL,
+		conn       TEXT NOT NULL, -- to check the reader's rights when the step is shown
+		status     TEXT NOT NULL, -- pending, passed, failed or skipped
+		latency_us INTEGER NOT NULL DEFAULT 0,
+		error      TEXT NOT NULL DEFAULT '',
+		message    TEXT NOT NULL DEFAULT '', -- the received message as JSON, cut short
+		PRIMARY KEY (run_id, n)
+	)`,
 }
 
 // Open opens dir/mqdock.db, creating both, readable by the owner only.

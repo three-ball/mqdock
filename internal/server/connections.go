@@ -174,6 +174,16 @@ func (p publishRequest) message() (broker.Message, error) {
 	return m, nil
 }
 
+// payloadDetail is what the audit log keeps of a payload: never the payload itself.
+func payloadDetail(m broker.Message) map[string]any {
+	hash := sha256.Sum256(m.Value)
+	detail := map[string]any{"size": len(m.Value), "sha256": hex.EncodeToString(hash[:])}
+	if m.Retained {
+		detail["retain"] = true
+	}
+	return detail
+}
+
 // publish checks the policy, records, and only then sends. Nothing goes out unrecorded.
 func (s *Server) publish(w http.ResponseWriter, r *http.Request, sess session) {
 	u := sess.user.Policy()
@@ -191,12 +201,8 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, sess session) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	hash := sha256.Sum256(m.Value)
 	target := c.Name + " " + m.Topic
-	detail := map[string]any{"size": len(m.Value), "sha256": hex.EncodeToString(hash[:])}
-	if m.Retained {
-		detail["retain"] = true
-	}
+	detail := payloadDetail(m)
 	if err := policy.CanWrite(u, c, m.Topic); err != nil {
 		detail["reason"] = err.Error()
 		s.record(r, sess.user, "publish.denied", target, detail)
@@ -249,8 +255,11 @@ func (s *Server) publisher(c *config.Connection) (broker.Driver, error) {
 	return d, nil
 }
 
-// Close ends the streams and the broker connections.
+// Close ends the runs, the streams and the broker connections.
 func (s *Server) Close() {
+	if s.runner != nil {
+		s.runner.Close()
+	}
 	s.streams.Close()
 	s.mu.Lock()
 	publishers := s.publishers
