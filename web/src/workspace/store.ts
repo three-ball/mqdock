@@ -123,7 +123,7 @@ function onState(e: { tail: number; status: string; error?: string; at: string }
     }
     if (e.status === "closed" && before !== "closed") {
       s.status = "closed";
-      note(`${s.connection} stopped sending ${s.topic}. Remove the source and add it again.`, true);
+      note(`${s.connection} stopped sending ${s.topic}${e.error ? `: ${e.error}` : ""}. Remove the source and add it again.`, true);
     }
     set({ sources: [...state.sources] });
   });

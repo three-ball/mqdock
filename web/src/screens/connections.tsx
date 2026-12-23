@@ -4,32 +4,19 @@ import { api } from "../api";
 import { Icon } from "../icons";
 import { useMe } from "../session";
 import { Empty, Page } from "../shell";
+import { ConnectionForm, type Connection, type Result } from "./connform";
 import { Side } from "./side";
-
-type Connection = {
-  name: string;
-  kind: "mqtt" | "kafka";
-  source: "file" | "ui";
-  address: string[];
-  mode: string;
-  publish_allowlist: string[];
-  min_role_read: string;
-  tls: boolean;
-  mqtt_version?: string;
-  can_publish: boolean;
-  username?: string;
-  password_set?: boolean;
-};
-type Result = { ok: boolean; error?: string };
 
 const broker = (c: Connection) => (c.kind === "mqtt" ? `MQTT ${c.mqtt_version || "5"}` : "Kafka");
 
 export function Connections() {
   const admin = useMe().data?.role === "admin";
   const list = useQuery({
-    queryKey: ["connections"],
-    queryFn: async () => (await api<{ connections: Connection[] }>("GET", "/api/connections")).connections,
+    // Its own key, since it keeps more of the answer. Invalidating ["connections"] reaches it.
+    queryKey: ["connections", "screen"],
+    queryFn: () => api<{ connections: Connection[]; save_disabled?: string }>("GET", "/api/connections"),
   });
+  const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   // Only what was tested since this page was opened; the server keeps no status.
   const [results, setResults] = useState<Record<string, Result>>({});
@@ -37,7 +24,18 @@ export function Connections() {
     mutationFn: (name: string) => api<Result>("POST", `/api/connections/${encodeURIComponent(name)}/test`),
     onSuccess: (result, name) => setResults((all) => ({ ...all, [name]: result })),
   });
-  const current = list.data?.find((c) => c.name === open);
+  const connections = list.data?.connections;
+  const current = connections?.find((c) => c.name === open);
+  const disabled = list.data?.save_disabled;
+  const show = (name: string | null) => {
+    setAdding(false);
+    setOpen(name);
+  };
+  // The result of an earlier test says nothing about the connection as it is now.
+  const saved = (name: string | null) => {
+    setResults((all) => Object.fromEntries(Object.entries(all).filter(([n]) => n !== current?.name)));
+    show(name);
+  };
   const testing = (name: string) => run.isPending && run.variables === name;
 
   const status = (name: string) => {
@@ -52,8 +50,16 @@ export function Connections() {
     );
   };
 
-  const side = current && (
-    <Side title={current.name} label="Connection" wide onClose={() => setOpen(null)}>
+  const side = adding ? (
+    <Side title="New connection" label="New connection" wide onClose={() => show(null)}>
+      <ConnectionForm onSaved={show} />
+    </Side>
+  ) : current && admin && current.source === "ui" && !disabled ? (
+    <Side title={current.name} label="Connection" wide onClose={() => show(null)}>
+      <ConnectionForm key={current.name} current={current} onSaved={saved} />
+    </Side>
+  ) : current && (
+    <Side title={current.name} label="Connection" wide onClose={() => show(null)}>
       <dl>
         {[
           ["Broker", broker(current)],
@@ -70,7 +76,13 @@ export function Connections() {
           </div>
         ))}
       </dl>
-      <p className="hint">Defined in connections.yaml on the server. Change it there and restart mqdock.</p>
+      <p className="hint">
+        {current.source === "file"
+          ? "Defined in connections.yaml on the server. Change it there and restart mqdock."
+          : disabled
+            ? `Saved in mqdock. It cannot be changed now: ${disabled}.`
+            : "Saved in mqdock. An admin can change it."}
+      </p>
       {admin && (
         <>
           <div role="status">
@@ -93,18 +105,36 @@ export function Connections() {
     </Side>
   );
 
+  const actions = admin && list.data && (
+    <>
+      {disabled && <span className="mq-note">{disabled}</span>}
+      <button
+        type="button"
+        className="mq-btn mq-btn--primary"
+        disabled={!!disabled}
+        onClick={() => {
+          setOpen(null);
+          setAdding(true);
+        }}
+      >
+        <Icon name="ad" />
+        New connection
+      </button>
+    </>
+  );
+
   return (
-    <Page title="Connections" side={side}>
+    <Page title="Connections" actions={actions} side={side}>
       {list.isError ? (
         <Empty title="Connections could not be loaded">
           <p role="alert">{list.error.message}</p>
         </Empty>
-      ) : list.data?.length === 0 ? (
+      ) : connections?.length === 0 ? (
         <Empty title="No connections">
-          <p>There is no connection you can read. An admin adds them in connections.yaml.</p>
+          <p>There is no connection you can read. An admin adds them here or in connections.yaml.</p>
         </Empty>
       ) : (
-        list.data && (
+        connections && (
           <div className="scroll">
             <table className="mq-table">
               <caption>Connections</caption>
@@ -116,8 +146,8 @@ export function Connections() {
                 </tr>
               </thead>
               <tbody>
-                {list.data.map((c) => (
-                  <tr key={c.name} tabIndex={0} aria-selected={c.name === open} onClick={() => setOpen(c.name)} onKeyDown={(e) => e.key === "Enter" && setOpen(c.name)}>
+                {connections.map((c) => (
+                  <tr key={c.name} tabIndex={0} aria-selected={c.name === open} onClick={() => show(c.name)} onKeyDown={(e) => e.key === "Enter" && show(c.name)}>
                     <td>
                       <b>{c.name}</b>
                     </td>
