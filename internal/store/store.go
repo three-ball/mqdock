@@ -13,7 +13,20 @@ import (
 
 // migrations are applied in order; PRAGMA user_version holds how many have run.
 // Never edit one that has shipped: append.
-var migrations = []string{}
+var migrations = []string{
+	`CREATE TABLE users (
+		id            INTEGER PRIMARY KEY,
+		username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		password_hash TEXT NOT NULL,
+		role          TEXT NOT NULL CHECK (role IN ('viewer', 'editor', 'admin')),
+		disabled      INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE sessions (
+		id_hash    BLOB PRIMARY KEY, -- SHA-256 of the cookie, so a copy of the database signs nobody in
+		user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		expires_at INTEGER NOT NULL  -- unix seconds
+	)`,
+}
 
 // Open opens dir/mqdock.db, creating both, readable by the owner only.
 func Open(dir string) (*sql.DB, error) {

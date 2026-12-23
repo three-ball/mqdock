@@ -24,6 +24,7 @@ Commands:
   run <flow.yaml>             Run a test flow; exit status 1 if a step fails
   pub <connection> <topic>    Publish one message
   tail <connection> <topic>   Print messages as they arrive, until Ctrl+C
+  user create <name>          Add a user of the web server
   healthcheck                 Exit status 0 if the server on this machine answers
   version                     Print the version
 
@@ -56,6 +57,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		fmt.Fprint(stdout, usage)
 	case "serve":
 		err = serve(ctx, args[1:], stderr)
+	case "user":
+		err = user(ctx, args[1:], stdin, stdout, stderr)
 	case "healthcheck":
 		err = healthcheck(ctx, stderr)
 	case "run":

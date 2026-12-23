@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -65,5 +66,51 @@ func TestServe(t *testing.T) {
 	}
 	if code, _, _ := exec(t, "", "healthcheck"); code != 1 {
 		t.Errorf("healthcheck of a stopped server: %d", code)
+	}
+}
+
+func TestUserCreate(t *testing.T) {
+	dir := t.TempDir()
+	if code, out, errs := exec(t, "correct horse battery\n", "user", "create", "lan", "-role", "admin", "-data-dir", dir); code != 0 || out != "created admin \"lan\"\n" {
+		t.Fatalf("%d %q %q", code, out, errs)
+	}
+	for _, tt := range []struct {
+		stdin, want string
+		code        int
+		args        []string
+	}{
+		{"correct horse battery\n", "taken", 1, []string{"user", "create", "lan", "-data-dir", dir}},
+		{"short\n", "10 characters", 1, []string{"user", "create", "an", "-data-dir", dir}},
+		{"", "no password", 1, []string{"user", "create", "an", "-data-dir", dir}},
+		{"", "Usage", 2, []string{"user", "delete", "lan"}},
+		{"", "Usage", 2, []string{"user"}},
+	} {
+		if code, _, errs := exec(t, tt.stdin, tt.args...); code != tt.code || !strings.Contains(errs, tt.want) {
+			t.Errorf("%q: %d %q", tt.args, code, errs)
+		}
+	}
+}
+
+func TestFirstAdmin(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "password")
+	if err := os.WriteFile(file, []byte("correct horse battery\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MQDOCK_ADMIN_USER", "root")
+	t.Setenv("MQDOCK_ADMIN_PASSWORD_FILE", file)
+	stderr := &safeBuffer{}
+	url, _ := startServer(t, stderr, "-config", "../../examples/connections.yaml", "-data-dir", dir)
+	req, _ := http.NewRequest("POST", url+"/api/auth/login", strings.NewReader(`{"username":"root","password":"correct horse battery"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", url)
+	req.Header.Set("X-MQDOCK-CSRF", "1")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || strings.Contains(stderr.String(), "horse") {
+		t.Errorf("%s; log: %s", res.Status, stderr.String())
 	}
 }

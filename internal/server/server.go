@@ -8,31 +8,44 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"time"
+
+	"github.com/three-ball/mqdock/internal/auth"
+	"github.com/three-ball/mqdock/internal/policy"
 )
 
 // Options of the server.
 type Options struct {
-	Log *slog.Logger // nil discards
+	Auth *auth.Service
+	// SecureCookie marks the session cookie Secure when TLS ends at a proxy in front.
+	SecureCookie bool
+	Log          *slog.Logger // nil discards
 }
 
 // Server routes the requests.
 type Server struct {
-	log *slog.Logger
-	mux *http.ServeMux
+	auth         *auth.Service
+	secureCookie bool
+	log          *slog.Logger
+	mux          *http.ServeMux
 }
 
 // New builds the handler.
 func New(o Options) *Server {
-	s := &Server{log: o.Log, mux: http.NewServeMux()}
+	s := &Server{auth: o.Auth, secureCookie: o.SecureCookie, log: o.Log, mux: http.NewServeMux()}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "ok\n")
 	})
+	s.mux.HandleFunc("POST /api/auth/login", s.login)
+	s.handle("POST /api/auth/logout", policy.Viewer, s.logout)
+	s.handle("GET /api/auth/me", policy.Viewer, s.me)
 	return s
 }
 
@@ -43,7 +56,80 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+		writeError(w, http.StatusForbidden, "cross-site request refused: send a matching Origin and the X-MQDOCK-CSRF header")
+		return
+	}
 	s.mux.ServeHTTP(w, r)
+}
+
+// sameOrigin reports whether a request that changes something comes from our own pages.
+// Both checks are needed by the requirements: the Origin must name this host exactly, and the
+// custom header cannot be sent cross-site without a CORS permission that we never give.
+func sameOrigin(r *http.Request) bool {
+	o, err := url.Parse(r.Header.Get("Origin"))
+	if err != nil || r.Header.Get("X-MQDOCK-CSRF") == "" || o.Host != r.Host {
+		return false
+	}
+	// With our own TLS the origin must be https. Behind a proxy we cannot know its scheme.
+	return o.Scheme == "https" || (o.Scheme == "http" && r.TLS == nil)
+}
+
+// session is who is asking.
+type session struct {
+	user    auth.User
+	token   string
+	expires time.Time
+}
+
+// handle registers a route for signed-in users of at least the given role.
+func (s *Server) handle(pattern string, min policy.Role, h func(http.ResponseWriter, *http.Request, session)) {
+	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(cookieName)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, auth.ErrNoSession.Error())
+			return
+		}
+		u, expires, err := s.auth.Session(r.Context(), c.Value)
+		switch {
+		case errors.Is(err, auth.ErrNoSession):
+			writeError(w, http.StatusUnauthorized, err.Error())
+		case err != nil:
+			s.fail(w, r, err)
+		case u.Policy().Role < min:
+			writeError(w, http.StatusForbidden, "your role does not allow this")
+		default:
+			h(w, r, session{u, c.Value, expires})
+		}
+	})
+}
+
+// fail reports an error of ours: the details go to the log, not to the client.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	writeError(w, http.StatusInternalServerError, "something went wrong on the server")
+}
+
+// readJSON decodes a body of at most limit bytes. It answers the request itself on failure.
+func readJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
+	if t, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); t != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "the body must be application/json")
+		return false
+	}
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	d.DisallowUnknownFields()
+	err := d.Decode(v)
+	if err == nil && d.Decode(&struct{}{}) != io.EOF {
+		err = errors.New("more than one value")
+	}
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig):
+		writeError(w, http.StatusRequestEntityTooLarge, "the request is too large")
+	case err != nil:
+		writeError(w, http.StatusBadRequest, "the body is not the JSON expected here")
+	}
+	return err == nil
 }
 
 // writeJSON answers with a JSON body.

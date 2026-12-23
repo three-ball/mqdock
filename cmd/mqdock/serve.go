@@ -4,14 +4,17 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
+	"github.com/three-ball/mqdock/internal/auth"
 	"github.com/three-ball/mqdock/internal/server"
 	"github.com/three-ball/mqdock/internal/store"
 )
@@ -20,10 +23,14 @@ const defaultListen = "127.0.0.1:8080"
 
 func listenDefault() string { return cmp.Or(os.Getenv("MQDOCK_LISTEN_ADDR"), defaultListen) }
 
+func dataDirFlag(fs *flag.FlagSet) *string {
+	return fs.String("data-dir", cmp.Or(os.Getenv("MQDOCK_DATA_DIR"), "mqdock-data"), "`directory` of the database; the default can be set with MQDOCK_DATA_DIR")
+}
+
 func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	cmd := newCommand("serve", "", stderr)
 	listen := cmd.flags.String("listen", listenDefault(), "`address` of the web UI; the default can be set with MQDOCK_LISTEN_ADDR")
-	dataDir := cmd.flags.String("data-dir", cmp.Or(os.Getenv("MQDOCK_DATA_DIR"), "mqdock-data"), "`directory` of the database; the default can be set with MQDOCK_DATA_DIR")
+	dataDir := dataDirFlag(cmd.flags)
 	if _, err := cmd.arguments(args, 0); err != nil {
 		return err
 	}
@@ -36,8 +43,34 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	defer db.Close()
 	log := slog.New(slog.NewTextHandler(stderr, nil))
+	users := auth.New(db)
+	if err := bootstrap(ctx, users, log); err != nil {
+		return err
+	}
 	return server.Serve(ctx, *listen, os.Getenv("MQDOCK_TLS_CERT_FILE"), os.Getenv("MQDOCK_TLS_KEY_FILE"),
-		server.New(server.Options{Log: log}), log)
+		server.New(server.Options{Auth: users, SecureCookie: os.Getenv("MQDOCK_SECURE_COOKIE") != "", Log: log}), log)
+}
+
+// bootstrap makes the first admin from the environment, on a database without users.
+func bootstrap(ctx context.Context, users *auth.Service, log *slog.Logger) error {
+	n, err := users.Count(ctx)
+	if err != nil || n > 0 {
+		return err
+	}
+	name, file := os.Getenv("MQDOCK_ADMIN_USER"), os.Getenv("MQDOCK_ADMIN_PASSWORD_FILE")
+	if name == "" || file == "" {
+		log.Warn("nobody can sign in yet: run \"mqdock user create <name> -role admin\", or set MQDOCK_ADMIN_USER and MQDOCK_ADMIN_PASSWORD_FILE")
+		return nil
+	}
+	password, err := os.ReadFile(file)
+	if err != nil {
+		return fmt.Errorf("MQDOCK_ADMIN_PASSWORD_FILE: %w", err)
+	}
+	if _, err := users.Bootstrap(ctx, name, strings.TrimRight(string(password), "\r\n")); err != nil {
+		return fmt.Errorf("first admin: %w", err)
+	}
+	log.Info("created the first admin", "username", name)
+	return nil
 }
 
 // healthcheck is for the container image, which has no shell and no curl.
