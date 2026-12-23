@@ -1,5 +1,0 @@
-<!-- @dsCard group="Luồng message" height=270 subtitle="Kết quả từng bước của một flow" -->
-<body style="margin:0;padding:16px;background:var(--surface)"><div id="r"></div><script>
-var U=window.MQ,h=React.createElement,row={display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"};
-ReactDOM.createRoot(document.getElementById("r")).render(h(U.FlowSteps,{steps:[{state:"passed",title:"Publish",detail:"emqx-staging, test/device/{{mac}}/telemetry",time:"0 ms"},{state:"passed",title:"Expect a Kafka message",detail:"kafka-staging, telemetry.raw, key equals {{mac}}, within 2 s",time:"+39 ms"},{state:"failed",title:"Expect a Redis key",detail:"redis-staging, device:{{mac}}:last_seen exists, within 3 s",time:"3,000 ms",error:"Timed out. The key did not exist after 3 s. Kafka received the message, so check the worker that writes this key."}]}));
-</script></body>

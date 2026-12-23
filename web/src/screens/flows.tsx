@@ -22,7 +22,7 @@ steps:
   - id: arrived
     expect:
       conn: kafka
-      topic: cpe.telemetry
+      topic: device.telemetry
       match: { jsonpath: { $.run: "{{run_id}}" } }
       within: 2s
 timeout: 30s

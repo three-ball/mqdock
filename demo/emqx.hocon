@@ -8,7 +8,7 @@ connectors.kafka_producer.demo {
 actions.kafka_producer.telemetry {
   connector = demo
   parameters {
-    topic = "cpe.telemetry"
+    topic = "device.telemetry"
     message {
       key = "${device}"
       value = "${payload}"

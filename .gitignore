@@ -2,9 +2,6 @@
 .impeccable/
 __pycache__/
 
-# Built by design/build.py
-/design/mockup.html
-/design/system/project/
 /mqdock-data/
 node_modules/
 /web/dist/*

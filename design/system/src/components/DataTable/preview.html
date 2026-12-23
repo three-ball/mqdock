@@ -1,5 +1,0 @@
-<!-- @dsCard group="Dữ liệu" height=210 subtitle="Bảng cho Flows, Connections, Audit" -->
-<body style="margin:0;padding:16px;background:var(--surface)"><div id="r"></div><script>
-var U=window.MQ,h=React.createElement,row={display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"};
-ReactDOM.createRoot(document.getElementById("r")).render(h(function(){var s=React.useState("kafka-dev");return h(U.DataTable,{caption:"Connections",selected:s[0],onSelect:s[1],columns:[{key:"name",title:"Name"},{key:"broker",title:"Broker"},{key:"access",title:"Access"},{key:"allow",title:"Can publish to",mono:true},{key:"status",title:"Status"}],rows:[{id:"emqx-staging",name:h("b",null,"emqx-staging"),broker:"MQTT",access:"read-write",allow:"test/#",status:h(U.Status,null,"Connected")},{id:"kafka-dev",name:h("b",null,"kafka-dev"),broker:"Kafka",access:"read-write",allow:"test.*, sandbox.*",status:h(U.Status,null,"Connected")},{id:"redis-billing",name:h("b",null,"redis-billing"),broker:"Redis",access:"read-only",allow:"Nothing",status:h(U.Status,{tone:"error"},"Timed out")}]})}));
-</script></body>

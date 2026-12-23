@@ -26,7 +26,7 @@ docker compose -f docker-compose.demo.yml exec web mqdock user create admin -rol
 Open <http://localhost:8080> and sign in. Then:
 
 1. **Add source**: connection `emqx`, topic filter `test/device/+/telemetry`.
-2. **Add source**: connection `kafka`, topic `cpe.telemetry`.
+2. **Add source**: connection `kafka`, topic `device.telemetry`.
 3. **Publish**: connection `emqx`, topic `test/device/aa01/telemetry`, any payload.
 4. Type `aa01` in the search box to follow it from MQTT to Kafka.
 
@@ -46,7 +46,7 @@ PASSED  (2 steps, 29ms)
 Watch the Kafka topic until Ctrl+C:
 
 ```bash
-docker compose -f docker-compose.demo.yml run --rm mqdock tail kafka cpe.telemetry
+docker compose -f docker-compose.demo.yml run --rm mqdock tail kafka device.telemetry
 ```
 
 Stop the demo and delete its data, users included:
@@ -237,22 +237,11 @@ Unit tests need no broker. The tests against real brokers run when `MQDOCK_TEST_
 go test ./...
 ```
 
-## See the UI design
-
-The clickable mockup is one HTML file with made-up data, drawn before the UI was built, so it also shows parts that are still to come. Build it with Python 3, then open `design/mockup.html` in a browser:
-
-```bash
-python3 design/build.py
-```
-
 ## Documents
 
-These are in Vietnamese for now:
+- [Architecture](docs/architecture.md)
 
-- [Requirements](docs/requirements.md)
-- [High-level design](docs/hld.md)
-- [v0.1 plan](docs/v0.1-plan.md)
-- [UI plan](docs/ui-plan.md)
+The colours, sizes and fonts of the UI are in `design/tokens.json`. After a change, run `python3 design/build.py`.
 
 ## License
 

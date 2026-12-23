@@ -14,7 +14,7 @@ steps:
   - id: in_kafka
     expect:
       conn: kafka
-      topic: cpe.telemetry
+      topic: device.telemetry
       match: { key: "{{mac}}" }
       assert:
         - { jsonpath: $.rssi, exists: true }

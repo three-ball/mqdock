@@ -231,7 +231,7 @@ func TestEngineResultAndCancel(t *testing.T) {
 }
 
 // The sample pipeline on real brokers: the EMQX rule of the testing stack and of the demo
-// forwards test/device/<id>/telemetry to the Kafka topic cpe.telemetry.
+// forwards test/device/<id>/telemetry to the Kafka topic device.telemetry.
 func TestEngineOnBrokers(t *testing.T) {
 	file := os.Getenv("MQDOCK_TEST_CONFIG")
 	if file == "" {

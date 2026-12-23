@@ -1,4 +1,4 @@
-// The icons of the approved design (design/core.js), and sun and moon for the theme button.
+// The icons of the UI, and sun and moon for the theme button.
 const paths = {
   ws: "M2 4h12M2 8h12M2 12h7",
   co: "M6 2v3M10 2v3M4 5h8v3a4 4 0 0 1-8 0zM8 12v2",

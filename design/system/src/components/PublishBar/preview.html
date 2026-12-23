@@ -1,5 +1,0 @@
-<!-- @dsCard group="Luồng message" height=92 subtitle="Gửi message, chặn theo allowlist" -->
-<body style="margin:0;padding:16px;background:var(--surface)"><div id="r"></div><script>
-var U=window.MQ,h=React.createElement,row={display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"};
-ReactDOM.createRoot(document.getElementById("r")).render(h(function(){var s=React.useState("test/device/a4:3f:0c:91:7e:02/telemetry"),ok=s[0].indexOf("test/")==0;return h(U.PublishBar,{connections:["emqx-staging","kafka-dev"],connection:"emqx-staging",topic:s[0],onTopic:s[1],rule:"Allowed by test/#",blocked:ok?"":"Blocked. Allowed: test/#"})}));
-</script></body>

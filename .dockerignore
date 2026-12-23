@@ -4,8 +4,6 @@
 .env
 .impeccable/
 **/__pycache__/
-/design/mockup.html
-/design/system/project/
 /mqdock-data/
 **/node_modules
 /web/dist/*

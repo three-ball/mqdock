@@ -1,5 +1,0 @@
-<!-- @dsCard group="Luồng message" height=300 subtitle="Đường đi của một message qua các broker" -->
-<body style="margin:0;padding:16px;background:var(--surface)"><div id="r"></div><script>
-var U=window.MQ,h=React.createElement,row={display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"};
-ReactDOM.createRoot(document.getElementById("r")).render(h(function(){var a=React.useMemo(function(){return{sources:[{id:"m",kind:"MQTT",topic:"test/device/+/telemetry",connection:"emqx-staging",mode:"read-write",rate:42},{id:"k",kind:"Kafka",topic:"telemetry.raw",connection:"kafka-staging",mode:"read-only",rate:41},{id:"r",kind:"Redis",topic:"device:events",connection:"redis-staging",mode:"read-only",rate:6}],path:[{source:"m",at:42},{source:"k",at:80},{source:"r",at:192}],links:[{from:"m",to:"k",rate:41},{from:"k",to:"r",rate:6}]}},[]),p=React.useState(false);return h("div",null,h(U.CircuitFlow,Object.assign({paused:p[0]},a)),h("div",{style:{paddingTop:12}},h(U.Button,{icon:p[0]?"pl":"pa",onClick:function(){p[1](!p[0])}},p[0]?"Resume":"Pause")))}));
-</script></body>

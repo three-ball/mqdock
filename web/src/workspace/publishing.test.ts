@@ -9,7 +9,7 @@ test("allowlist, as the server reads it", () => {
   assert.ok(check(kafka, "mqdock-test-ui").ok);
   assert.ok(check(kafka, "test.a").ok);
   assert.ok(!check(kafka, "testxa").ok, "a dot is only a dot");
-  assert.ok(!check(kafka, "cpe.telemetry").ok);
+  assert.ok(!check(kafka, "device.telemetry").ok);
   const mqtt = c("mqtt", ["test/#", "a/+/c"]);
   assert.ok(check(mqtt, "test/x/y").ok);
   assert.ok(check(mqtt, "a/b/c").ok);

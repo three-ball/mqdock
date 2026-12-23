@@ -1,4 +1,4 @@
-# Local demo: EMQX forwards test/device/<id>/telemetry to the Kafka topic cpe.telemetry, and
+# Local demo: EMQX forwards test/device/<id>/telemetry to the Kafka topic device.telemetry, and
 # writes the Redis key device:<id>:last_seen.
 # Ports open on this machine only. Do not use these settings in production: no passwords, no TLS.
 name: mqdock-demo
@@ -87,7 +87,7 @@ services:
   # EMQX checks that the topic exists when it starts, so create it first.
   kafka-topics:
     image: apache/kafka:4.3.2
-    command: /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic cpe.telemetry --partitions 3
+    command: /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic device.telemetry --partitions 3
     depends_on:
       kafka:
         condition: service_healthy
