@@ -20,11 +20,12 @@ import (
 const usage = `Usage: mqdock <command>
 
 Commands:
+  run <flow.yaml>             Run a test flow; exit status 1 if a step fails
   pub <connection> <topic>    Publish one message
   tail <connection> <topic>   Print messages as they arrive, until Ctrl+C
   version                     Print the version
 
-Run "mqdock pub -h" or "mqdock tail -h" for their flags.
+Run "mqdock <command> -h" for the flags of a command.
 `
 
 func main() {
@@ -51,6 +52,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		fmt.Fprintln(stdout, "mqdock", version())
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
+	case "run":
+		err = runFlow(ctx, args[1:], stdout, stderr)
 	case "pub":
 		err = pub(ctx, args[1:], stdin, stderr)
 	case "tail":
@@ -64,22 +67,24 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return 0
 	case errors.Is(err, errUsage):
 		return 2
+	case errors.Is(err, errFlowFailed):
+		return 1 // the report already says why
 	}
 	fmt.Fprintln(stderr, "mqdock:", err)
 	return 1
 }
 
-// command holds what pub and tail share: the flags, and the connection and topic they name.
+// command holds what the subcommands share: their flags and the connections file.
 type command struct {
 	flags  *flag.FlagSet
 	config *string
 }
 
-func newCommand(name string, stderr io.Writer) command {
+func newCommand(name, arguments string, stderr io.Writer) command {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: mqdock %s [flags] <connection> <topic>\n\nFlags:\n", name)
+		fmt.Fprintf(stderr, "Usage: mqdock %s [flags] %s\n\nFlags:\n", name, arguments)
 		fs.PrintDefaults()
 	}
 	def := os.Getenv("MQDOCK_CONFIG")
@@ -89,16 +94,15 @@ func newCommand(name string, stderr io.Writer) command {
 	return command{fs, fs.String("config", def, "connections `file`; the default can be set with MQDOCK_CONFIG")}
 }
 
-// parse accepts flags before, between and after the two arguments, then loads the connection
-// and opens its driver.
-func (c command) parse(args []string) (*config.Connection, broker.Driver, string, error) {
+// arguments accepts flags before, between and after the n arguments, and returns those.
+func (c command) arguments(args []string, n int) ([]string, error) {
 	var positional []string
 	for {
 		if err := c.flags.Parse(args); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				return nil, nil, "", err
+				return nil, err
 			}
-			return nil, nil, "", errUsage // flag has printed the problem
+			return nil, errUsage // flag has printed the problem
 		}
 		if c.flags.NArg() == 0 {
 			break
@@ -106,11 +110,23 @@ func (c command) parse(args []string) (*config.Connection, broker.Driver, string
 		positional = append(positional, c.flags.Arg(0))
 		args = c.flags.Args()[1:]
 	}
-	if len(positional) != 2 {
+	if len(positional) != n {
 		c.flags.Usage()
-		return nil, nil, "", errUsage
+		return nil, errUsage
 	}
-	conns, err := config.Load(*c.config)
+	return positional, nil
+}
+
+// connections loads the file named by -config.
+func (c command) connections() ([]*config.Connection, error) { return config.Load(*c.config) }
+
+// parse reads <connection> <topic>, loads the connection and opens its driver.
+func (c command) parse(args []string) (*config.Connection, broker.Driver, string, error) {
+	positional, err := c.arguments(args, 2)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	conns, err := c.connections()
 	if err != nil {
 		return nil, nil, "", err
 	}

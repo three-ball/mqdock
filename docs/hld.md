@@ -244,7 +244,7 @@ Quy tắc engine (chốt khi viết v0.1):
 
 ### 4.3 Kết quả
 
-`RunResult { run_id, flow, started_at, duration, status, steps[] { id, status, latency_ms, matched_message (rút gọn), error } }`. Ở chế độ `serve`, kết quả lưu SQLite. Ở `run`, kết quả in ra text, JSON hoặc JUnit XML.
+`RunResult { run_id, flow, started_at, duration, status, steps[] { id, status, latency_ms, matched_message (rút gọn), error } }`. Ở chế độ `serve`, kết quả lưu SQLite. Ở `run`, kết quả in ra text, JSON hoặc JUnit XML (`-o`); exit code 0 khi mọi step đạt, 1 khi có step fail hoặc bị bỏ qua, 2 khi gõ sai lệnh. Payload trong báo cáo cắt còn 4 KiB; JUnit không chứa payload, nhưng thông báo lỗi của `assert` vẫn trích giá trị bị sai (tối đa 120 ký tự).
 
 Xem lại kết quả trên server:
 

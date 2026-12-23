@@ -16,7 +16,7 @@ import (
 )
 
 func pub(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer) error {
-	cmd := newCommand("pub", stderr)
+	cmd := newCommand("pub", "<connection> <topic>", stderr)
 	fs := cmd.flags
 	text := fs.String("m", "", "message `text`")
 	file := fs.String("f", "", "read the message from a `file`, or from standard input with -")

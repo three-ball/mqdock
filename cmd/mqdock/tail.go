@@ -20,7 +20,7 @@ import (
 )
 
 func tail(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	cmd := newCommand("tail", stderr)
+	cmd := newCommand("tail", "<connection> <topic>", stderr)
 	fs := cmd.flags
 	from := fs.String("from", "latest", "start at latest, earliest, offset:N or time:RFC3339 (Kafka)")
 	skip := fs.Bool("skip-retained", false, "leave out retained messages (MQTT)")
@@ -197,6 +197,14 @@ type jsonMessage struct {
 }
 
 func formatJSON(m *broker.Message, kind string) string {
+	line, err := json.Marshal(toJSONMessage(m, kind))
+	if err != nil { // cannot happen: every field is marshalable
+		return `{"error":` + strconv.Quote(err.Error()) + `}`
+	}
+	return string(line)
+}
+
+func toJSONMessage(m *broker.Message, kind string) jsonMessage {
 	j := jsonMessage{
 		ReceivedAt: m.ReceivedAt, Topic: m.Topic, Retained: m.Retained, ContentType: m.ContentType,
 		Key: toJSONBytes(m.Key), CorrelationData: toJSONBytes(m.CorrelationData), Value: toJSONBytes(m.Value),
@@ -215,9 +223,5 @@ func formatJSON(m *broker.Message, kind string) string {
 	for _, h := range m.Headers {
 		j.Headers = append(j.Headers, jsonHeader{h.Key, toJSONBytes(h.Value)})
 	}
-	line, err := json.Marshal(j)
-	if err != nil { // cannot happen: every field is marshalable
-		return `{"error":` + strconv.Quote(err.Error()) + `}`
-	}
-	return string(line)
+	return j
 }
