@@ -8,7 +8,7 @@ Màn chính: tối đa 5 nguồn cạnh nhau, theo một message qua các broker
 | Circuit | Broker nằm đúng trên cột của nó, có lọc và bỏ từng nguồn |
 | Bảng | Giờ nhận và một cột cho mỗi nguồn |
 | Panel phải | Chi tiết message, payload, Publish a copy, Save as template |
-| Đáy | Publish |
+| Panel phải | Publish (mở bằng nút trên thanh trên) |
 
 **Hành vi**
 - Follow nhận key hoặc bất kỳ giá trị nào trong payload.

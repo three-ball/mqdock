@@ -87,5 +87,5 @@ export function preview(m: Message): string {
 export function contains(m: Message, needle: string): boolean {
   if (!needle) return true;
   const n = needle.toLowerCase();
-  return [m.topic, textOf(m.key), textOf(m.value)].some((s) => s.toLowerCase().includes(n));
+  return [m.topic, textOf(m.key), textOf(m.value), ...(m.headers ?? []).map((h) => textOf(h.value))].some((s) => s.toLowerCase().includes(n));
 }

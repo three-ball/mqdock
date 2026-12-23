@@ -1,15 +1,24 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
+import { useMe } from "../session";
 import { AddSource } from "./addsource";
-import { contains, type Row } from "./buffer";
+import { contains, type MessageRow, type Row } from "./buffer";
+import { isMessage, summary, trace } from "./follow";
+import { MessagePanel } from "./panel";
+import { pretty } from "./payload";
+import { PublishPanel } from "./publish";
 import { Sources, clock } from "./sources";
-import { buffer, clear, maxSources, togglePause, useWorkspace, watchAgain } from "./store";
+import { buffer, clear, maxSources, select, setDraft, setFollow, toggleOnly, togglePause, useWorkspace, watchAgain } from "./store";
 import { Messages } from "./table";
 
 export function Workspace() {
-  const { sources, link, paused } = useWorkspace();
+  const { sources, link, paused, follow, only, selected, draft } = useWorkspace();
+  const me = useMe();
+  const editor = me.data?.role === "editor" || me.data?.role === "admin";
   const [adding, setAdding] = useState(false);
+  const [show, setShow] = useState<{ seq: number } | null>(null);
+  const search = useRef<HTMLInputElement>(null);
   const again = useMutation({ mutationFn: watchAgain });
   useEffect(() => {
     document.title = "Workspace, mqdock";
@@ -17,9 +26,79 @@ export function Workspace() {
 
   const filters = new Map(sources.map((s) => [s.id, s.filter]));
   const held = paused === null ? buffer.rows : buffer.rows.filter((r) => r.seq <= paused);
-  const rows: Row[] = held.filter((r) => r.kind === "note" || contains(r.message, filters.get(r.source) ?? ""));
+  const visible: Row[] = held.filter((r) => r.kind === "note" || contains(r.message, filters.get(r.source) ?? ""));
+  const hops = trace(visible, sources.map((s) => s.id), follow, selected);
+  const rows = only && hops.length ? visible.filter((r) => r.kind === "note" || contains(r.message, follow)) : visible;
   const waiting = paused === null ? 0 : buffer.rows.filter((r) => r.kind === "message" && r.seq > paused).length;
   const full = sources.length >= maxSources;
+  const current = selected && sources.find((s) => s.id === selected.source);
+
+  const publishing = draft.open && editor && sources.length > 0;
+  const open = (row: MessageRow) => {
+    setAdding(false);
+    setDraft({ open: false });
+    select(row);
+  };
+  // The panel focuses its topic when it opens; this is for when it is open already.
+  const compose = () => {
+    setAdding(false);
+    setDraft({ open: true });
+    document.getElementById("ptopic")?.focus();
+  };
+  const copy = (row: MessageRow, connection: string) => {
+    const m = row.message;
+    // Binary keys and header values have no text form to send back.
+    const headers = (m.headers ?? []).filter((h) => h.value.text !== undefined).map((h) => ({ key: h.name, value: h.value.text! }));
+    setDraft({
+      connection,
+      topic: m.topic,
+      key: m.key?.text ?? "",
+      partition: "",
+      qos: m.qos ?? 1,
+      retain: false,
+      headers,
+      body: pretty(m.value) === null ? (m.value.text ?? "") : m.value.text!,
+      base64: m.value.text === undefined ? m.value.base64 : undefined,
+    });
+    compose();
+  };
+
+  // Shortcuts: / follow, arrows select, space pause, p publish, escape close.
+  const keys = useRef<(e: KeyboardEvent) => void>(undefined);
+  keys.current = (e) => {
+    const target = e.target as HTMLElement;
+    if (e.key === "Escape") {
+      if (adding) setAdding(false);
+      else if (publishing) setDraft({ open: false });
+      else if (selected) select(null);
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey || target.closest("input, select, textarea, [role=tablist], pre") || sources.length === 0) return;
+    if (e.key === "/") {
+      e.preventDefault();
+      search.current?.focus();
+    } else if (e.key === "p" && editor) {
+      e.preventDefault();
+      compose();
+    } else if (e.key === " " && !target.closest("button, a")) {
+      e.preventDefault();
+      togglePause();
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      const messages = rows.filter(isMessage);
+      const at = messages.findIndex((r) => r.seq === selected?.seq);
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      const next = messages[at < 0 ? messages.length - 1 : at + step];
+      if (!next) return;
+      e.preventDefault();
+      open(next);
+      setShow({ seq: next.seq });
+    }
+  };
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => keys.current!(e);
+    addEventListener("keydown", listen);
+    return () => removeEventListener("keydown", listen);
+  }, []);
 
   const addButton = (
     <button
@@ -27,7 +106,11 @@ export function Workspace() {
       className="mq-btn mq-btn--primary"
       disabled={full}
       title={full ? `A user can watch ${maxSources} sources at once` : undefined}
-      onClick={() => setAdding(true)}
+      onClick={() => {
+        select(null);
+        setDraft({ open: false });
+        setAdding(true);
+      }}
     >
       <Icon name="ad" />
       Add source
@@ -37,9 +120,37 @@ export function Workspace() {
   return (
     <main className="mq-sheet">
       <header className="mq-top">
-        <h1>Workspace</h1>
-        {sources.length > 0 && (
+        {sources.length === 0 ? (
+          <h1>Workspace</h1>
+        ) : (
           <>
+            <h1 className="sr">Workspace</h1>
+            <label className="mq-search mq-grow">
+              <Icon name="se" />
+              <input
+                ref={search}
+                aria-label="Follow a value"
+                placeholder="Follow a key, id or any value in the payload"
+                spellCheck={false}
+                value={follow}
+                onChange={(e) => setFollow(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && hops.length) setShow({ seq: hops[0].seq });
+                  if (e.key === "Escape") {
+                    e.nativeEvent.stopPropagation();
+                    setFollow("");
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+              <kbd>/</kbd>
+            </label>
+            <span className="result" aria-live="polite">
+              {follow && summary(hops, sources)}
+            </span>
+            <button type="button" className="mq-btn" aria-pressed={only} disabled={!hops.length} onClick={toggleOnly}>
+              Only this message
+            </button>
             <button type="button" className="mq-btn" onClick={togglePause} title="The buffer keeps receiving while paused">
               <Icon name={paused === null ? "pa" : "pl"} />
               {paused === null ? "Pause" : `Resume (${waiting.toLocaleString("en-US")} waiting)`}
@@ -49,9 +160,21 @@ export function Workspace() {
             </button>
           </>
         )}
+        {sources.length > 0 && (
+          <button
+            type="button"
+            className="mq-btn"
+            aria-expanded={publishing}
+            disabled={!editor}
+            title={editor ? "Publish a message (p)" : "Viewers can read messages but not publish."}
+            onClick={() => (publishing ? setDraft({ open: false }) : compose())}
+          >
+            Publish
+          </button>
+        )}
         {addButton}
       </header>
-      <div className="main" style={adding ? undefined : { gridColumn: "1 / -1" }}>
+      <div className="main" style={adding || publishing || current ? undefined : { gridColumn: "1 / -1" }}>
         {link !== "ok" && (
           <p className="link" role="status">
             {link === "reconnecting" ? (
@@ -81,7 +204,7 @@ export function Workspace() {
           </div>
         ) : (
           <>
-            <Sources sources={sources} paused={paused !== null} />
+            <Sources sources={sources} rows={held} hops={hops} following={follow !== ""} paused={paused !== null} />
             {rows.length === 0 ? (
               <div className="mq-empty">
                 <h2>Listening since {clock(Math.min(...sources.map((s) => s.since))).slice(0, 8)}</h2>
@@ -92,12 +215,31 @@ export function Workspace() {
                 </p>
               </div>
             ) : (
-              <Messages rows={rows} sources={sources} dropped={buffer.dropped} />
+              <Messages rows={rows} sources={sources} dropped={buffer.dropped} follow={follow} hops={hops} selected={selected?.seq} onSelect={open} show={show} />
             )}
           </>
         )}
       </div>
-      {adding && <AddSource onClose={() => setAdding(false)} />}
+      {adding ? (
+        <AddSource onClose={() => setAdding(false)} />
+      ) : publishing ? (
+        <PublishPanel draft={draft} onClose={() => setDraft({ open: false })} />
+      ) : (
+        current && (
+          <MessagePanel
+            key={selected.seq}
+            row={selected}
+            source={current}
+            onClose={() => select(null)}
+            onFollow={selected.message.key?.text && selected.message.key.text !== follow ? () => {
+              const key = selected.message.key!.text!;
+              setFollow(key);
+              select(selected);
+            } : undefined}
+            onCopy={editor ? () => copy(selected, current.connection) : undefined}
+          />
+        )
+      )}
     </main>
   );
 }

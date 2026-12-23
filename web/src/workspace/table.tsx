@@ -1,14 +1,27 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
-import { preview, textOf, type Row } from "./buffer";
+import { contains, preview, type MessageRow, type Row } from "./buffer";
+import { duration, nameOf } from "./follow";
 import { clock } from "./sources";
 import type { Source } from "./store";
 
 const rowHeight = 33; // --row-h
 
 /** All messages on one time line. Only the rows on screen are in the page. */
-export function Messages({ rows, sources, dropped }: { rows: Row[]; sources: Source[]; dropped: number }) {
+type Props = {
+  rows: Row[];
+  sources: Source[];
+  dropped: number;
+  follow: string;
+  hops: MessageRow[];
+  selected: number | undefined;
+  onSelect: (row: MessageRow) => void;
+  /** A row to bring into view; a new object each time it is asked for. */
+  show: { seq: number } | null;
+};
+
+export function Messages({ rows, sources, dropped, follow, hops, selected, onSelect, show }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const [seen, setSeen] = useState<number | null>(null); // the newest row when the person scrolled up
@@ -20,6 +33,11 @@ export function Messages({ rows, sources, dropped }: { rows: Row[]; sources: Sou
   useLayoutEffect(() => {
     if (atEnd.current && box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [newest, rows.length]);
+
+  useLayoutEffect(() => {
+    const i = show ? rows.findIndex((r) => r.seq === show.seq) : -1;
+    if (i >= 0) virtual.scrollToIndex(i, { align: "auto" });
+  }, [show]);
 
   const toEnd = () => {
     atEnd.current = true;
@@ -70,9 +88,19 @@ export function Messages({ rows, sources, dropped }: { rows: Row[]; sources: Sou
                   </tr>
                 );
               const m = row.message;
-              const name = m.key ? textOf(m.key) || "Binary key" : m.topic;
+              const name = nameOf(row);
+              const hop = hops.findIndex((h) => h.seq === row.seq);
+              const on = follow !== "" && contains(m, follow);
               return (
-                <tr key={row.seq}>
+                <tr
+                  key={row.seq}
+                  data-seq={row.seq}
+                  tabIndex={0}
+                  className={`pick ${on ? "on" : ""} ${row.seq === selected ? "cur" : ""}`}
+                  aria-selected={row.seq === selected}
+                  onClick={() => onSelect(row)}
+                  onKeyDown={(e) => e.key === "Enter" && onSelect(row)}
+                >
                   <td>{clock(row.at)}</td>
                   {sources.map((s) =>
                     s.id === row.source ? (
@@ -80,6 +108,7 @@ export function Messages({ rows, sources, dropped }: { rows: Row[]; sources: Sou
                         <div className="mq-cell">
                           <b title={name}>{name}</b>
                           <span title={wide ? undefined : preview(m)}>{wide && preview(m)}</span>
+                          {hop > 0 && sources.length < 5 && <em>+{duration(row.at - hops[hop - 1].at)}</em>}
                         </div>
                       </td>
                     ) : (

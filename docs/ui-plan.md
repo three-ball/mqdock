@@ -40,7 +40,7 @@ Cuối thanh bên là tên user, role và Sign out. Mục mà role không đư�
 | Đầu cột | Loại broker, connection, topic, nhãn read-only hoặc read-write, tốc độ msg/s, menu (filter, đổi vị trí đọc, đóng) |
 | Bảng | Cột giờ (ms) và tối đa 5 cột nguồn |
 | Panel phải | Chi tiết message đang chọn: metadata, headers, payload JSON/Text/Hex, nút Follow this value, Publish a copy, Save as template |
-| Ngăn dưới | Publish: connection, topic, key, QoS/retain hoặc partition, headers, payload, chọn template |
+| Panel phải (Publish) | Mở bằng nút Publish hoặc `P`: connection, topic, QoS/retain hoặc key/partition, headers từng cặp key, value (bấm "Add header" để thêm), payload, chọn template. Dùng chung chỗ với panel chi tiết |
 
 Hành vi:
 

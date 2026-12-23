@@ -11,3 +11,29 @@ input { caret-color: var(--accent); }
 .mq-cell { align-items: baseline; }
 .mq-cell b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mq-cell span { flex: 1 1 0; min-width: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mq-top .result { font-weight: 500; padding: 0 6px; white-space: nowrap; max-width: 34%; overflow: hidden; text-overflow: ellipsis; }
+.mq-messages tr.pick { cursor: pointer; }
+.mq-messages tr.pick:hover td { background: var(--fill); }
+.mq-messages tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mq-panel pre { max-height: 46vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mq-panel > .hint { margin-top: 8px; }
+/* Publish, as a side panel: the fields scroll, the button stays in reach. */
+.pub { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.pub > form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pub-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding: 2px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.pub-body .mq-input { width: 100%; min-width: 0; font-weight: 400; }
+.pub-body small { font-weight: 400; font-size: 12px; }
+.pub .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pub .box { height: var(--control-h); display: flex; align-items: center; gap: 8px; border: 1px solid var(--control-border); border-radius: var(--radius-md); padding: 0 10px; font-weight: 400; }
+.pub input[type="checkbox"] { accent-color: var(--text); }
+.pub fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.pub legend { font-weight: 500; padding: 0; margin-bottom: 5px; }
+.pub .kv { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) var(--control-h); gap: 8px; margin-bottom: 8px; }
+.pub .kv .mq-btn { width: var(--control-h); height: var(--control-h); border: 1px solid var(--divider); }
+.pub .add { width: 100%; justify-content: center; border-style: dashed; }
+.pub-body .grow { flex: 1 0 180px; display: flex; flex-direction: column; }
+.pub-body .grow textarea { flex: 1; resize: none; }
+.pub footer { display: grid; gap: 8px; padding: 12px 2px 0; }
+.pub footer .mq-btn { justify-content: center; }
+.pub footer p { overflow-wrap: anywhere; font-size: 13px; }

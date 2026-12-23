@@ -3,7 +3,8 @@
 import { useSyncExternalStore } from "react";
 import { api, ApiError } from "../api";
 import { queryClient } from "../session";
-import { Buffer, type Message } from "./buffer";
+import { Buffer, type Message, type MessageRow } from "./buffer";
+import type { Header } from "./publishing";
 
 export type Start = "latest" | "earliest" | "offset" | "time";
 
@@ -32,13 +33,33 @@ type State = {
   link: "ok" | "reconnecting" | "lost";
   paused: number | null; // the last row shown while paused
   version: number;
+  follow: string;
+  only: boolean; // hide the rows that do not contain the followed value
+  selected: MessageRow | null; // kept here, so it stays readable after the buffer drops it
+  draft: Draft;
 };
+
+export type Draft = {
+  open: boolean;
+  connection: string;
+  topic: string;
+  key: string;
+  partition: string;
+  qos: number;
+  retain: boolean;
+  headers: Header[];
+  body: string;
+  base64?: string; // a binary payload copied from a message
+};
+
+const emptyDraft: Draft = { open: false, connection: "", topic: "", key: "", partition: "", qos: 1, retain: false, headers: [], body: "" };
+const looking = { follow: "", only: false, selected: null };
 
 export const maxSources = 5;
 const rateWindow = 5000;
 
 export const buffer = new Buffer();
-let state: State = { sources: [], link: "ok", paused: null, version: 0 };
+let state: State = { sources: [], link: "ok", paused: null, version: 0, ...looking, draft: emptyDraft };
 let stream: { id: string; events: EventSource } | null = null;
 let opening: Promise<string> | null = null;
 // Events can arrive before the answer that says which source they belong to.
@@ -171,7 +192,11 @@ export function removeSource(source: Source) {
   removed.add(source.id);
   buffer.removeSource(source.id);
   const sources = state.sources.filter((s) => s !== source);
-  set({ sources, ...(sources.length === 0 && { paused: null }) });
+  set({
+    sources,
+    ...(state.selected?.source === source.id && { selected: null }),
+    ...(sources.length === 0 && { paused: null, ...looking }),
+  });
   // It may be gone already; there is nothing to tell the person either way.
   if (stream) api("DELETE", `/api/streams/${stream.id}/tails/${source.id}`).catch(() => {});
 }
@@ -185,14 +210,19 @@ export const togglePause = () => set({ paused: state.paused === null ? buffer.la
 
 export function clear() {
   buffer.clear();
-  set({ paused: null });
+  set({ paused: null, selected: null });
 }
+
+export const setFollow = (follow: string) => set({ follow, selected: null, ...(!follow && { only: false }) });
+export const toggleOnly = () => set({ only: !state.only });
+export const select = (selected: MessageRow | null) => set({ selected });
+export const setDraft = (change: Partial<Draft>) => set({ draft: { ...state.draft, ...change } });
 
 /** Watches the same sources again on a new stream, after the old one was lost. */
 export async function watchAgain() {
   const specs = state.sources;
   forget();
-  set({ sources: [], link: "ok" });
+  set({ sources: [], link: "ok", selected: null });
   const failed: string[] = [];
   for (const s of specs) {
     try {
@@ -213,9 +243,8 @@ function forget() {
 
 /** Forgets everything, for a change of who is signed in. */
 export function reset() {
-  if (!stream && state.sources.length === 0) return;
   forget();
-  set({ sources: [], link: "ok", paused: null });
+  set({ sources: [], link: "ok", paused: null, ...looking, draft: emptyDraft });
 }
 
 // Closing or reloading the tab. A browser may cut the event stream before this runs, and then

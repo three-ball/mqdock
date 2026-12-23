@@ -1,4 +1,4 @@
-Ngăn publish mở ra ở đáy Workspace: connection, topic, tùy chọn theo broker, template và payload.
+Panel publish dọc ở bên phải Workspace: connection, topic, tùy chọn theo broker, headers từng cặp key, value, template và payload. (Ảnh mockup còn vẽ ngăn ở đáy; app đã đổi sang panel dọc.)
 
 **Thử:** sửa topic thành `orders/x` để thấy bị chặn. Để topic `test/...` rồi bấm Publish message: message mới chạy qua cả 3 broker và được theo ngay.
 

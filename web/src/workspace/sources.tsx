@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Glyph, Icon } from "../icons";
+import type { MessageRow, Row } from "./buffer";
+import { linked } from "./follow";
+import { Lanes } from "./lanes";
 import { removeSource, setFilter, type Source } from "./store";
 
 export const clock = (at: number) => {
@@ -8,7 +11,16 @@ export const clock = (at: number) => {
 };
 
 /** The heads of the table's columns, one per source, over the brokers they come from. */
-export function Sources({ sources, paused }: { sources: Source[]; paused: boolean }) {
+type Props = { sources: Source[]; rows: Row[]; hops: MessageRow[]; following: boolean; paused: boolean };
+
+export function Sources({ sources, rows, hops, following, paused }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    watch.observe(box.current!);
+    return () => watch.disconnect();
+  }, []);
   // The rate falls when nothing arrives, so it needs a clock of its own.
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -18,21 +30,30 @@ export function Sources({ sources, paused }: { sources: Source[]; paused: boolea
   const [filtering, setFiltering] = useState<number | null>(null);
   const tight = sources.length > 3;
   const column = `((100% - 112px) / ${sources.length})`;
+  const rates = sources.map((s) => Math.round(s.recent.filter((t) => t > now - 5000).length / 5));
+  const xs = sources.map((_, i) => 112 + i * ((width - 112) / sources.length) + 12);
+  const links = linked(rows, sources).flatMap((shared, a) => {
+    if (!shared || sources[a].status !== "ready" || sources[a + 1].status !== "ready") return [];
+    // More traffic, more lines.
+    return [{ a, count: Math.max(1, Math.min(21, Math.round(Math.min(rates[a], rates[a + 1]) / 2))) }];
+  });
 
   return (
-    <div className={`mq-flow ${paused ? "paused" : ""}`}>
+    <div className={`mq-flow ${paused ? "paused" : ""}`} ref={box}>
+      {width > 0 && <Lanes xs={xs} links={links} paused={paused} hops={hops.map((row) => ({ row, column: sources.findIndex((s) => s.id === row.source) }))} />}
       {sources.map((s, i) => {
         const down = s.status !== "ready";
-        const rate = Math.round(s.recent.filter((t) => t > now - 5000).length / 5);
+        const rate = rates[i];
+        const hop = hops.find((h) => h.source === s.id);
         const left = `calc(112px + ${i} * ${column} + 12px)`;
         const name = s.kind === "mqtt" ? "MQTT" : "Kafka";
         const problem = s.status === "closed" ? "Stopped" : "Disconnected, retrying";
         return (
           <div key={s.id}>
-            <div className={`mq-node ${down ? "down" : ""}`} style={{ left }}>
+            <div className={`mq-node ${down ? "down" : ""}`} style={{ left }} data-n={i}>
               <Glyph kind={s.kind} />
             </div>
-            <section className={`mq-source ${tight ? "tight" : ""}`} style={{ left, width: `calc(${column} - 16px)` }} aria-label={`${name} ${s.topic}`}>
+            <section className={`mq-source ${tight ? "tight" : ""}`} style={{ left, width: `calc(${column} - 16px)` }} aria-label={`${name} ${s.topic}`} data-n={i}>
               <b title={`${name} ${s.topic}`}>
                 <i>{name}</i> {s.topic}
               </b>
@@ -49,8 +70,10 @@ export function Sources({ sources, paused }: { sources: Source[]; paused: boolea
                   onBlur={() => setFiltering(null)}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && setFiltering(null)}
                 />
+              ) : hop ? (
+                <time>{clock(hop.at)}</time>
               ) : (
-                <time className="no">{s.filter ? `Filtered by ${s.filter}` : `Listening since ${clock(s.since).slice(0, 8)}`}</time>
+                <time className="no">{s.filter ? `Filtered by ${s.filter}` : following ? "Not seen here" : `Listening since ${clock(s.since).slice(0, 8)}`}</time>
               )}
               <div className="tools">
                 <button
