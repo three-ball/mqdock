@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	maxTails   = 5  // per user, over all tabs
+	maxTails   = 8  // per user, over all tabs
 	maxStreams = 10 // per user
 	maxEvents  = 5000
 	maxBytes   = 32 << 20 // of one stream's buffer; 5,000 large payloads would not fit in memory

@@ -35,7 +35,7 @@ A driver publishes, subscribes and closes. A subscription reports `Ready`, `Disc
 
 ## Live stream
 
-Each tab holds one server-sent events connection for all its sources, because browsers allow about six connections per host over HTTP/1.1. A reconnect within 30 seconds resumes from a ring buffer. Payloads are cut at 1 MiB, and a user may watch five sources at once. Losing the right to read closes them.
+Each tab holds one server-sent events connection for all its sources, because browsers allow about six connections per host over HTTP/1.1. A reconnect within 30 seconds resumes from a ring buffer. Payloads are cut at 1 MiB, and a user may watch eight sources at once. Losing the right to read closes them.
 
 The screen for a flow run asks `GET /api/runs/{id}` every 500 ms instead.
 

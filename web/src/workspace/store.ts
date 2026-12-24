@@ -55,7 +55,7 @@ export type Draft = {
 const emptyDraft: Draft = { open: false, connection: "", topic: "", key: "", partition: "", qos: 1, retain: false, headers: [], body: "" };
 const looking = { follow: "", only: false, selected: null };
 
-export const maxSources = 5;
+export const maxSources = 8;
 const rateWindow = 5000;
 
 export const buffer = new Buffer();
@@ -129,7 +129,7 @@ function onState(e: { tail: number; status: string; error?: string; at: string }
   });
 }
 
-// Gives up the stream and tells the server, which frees the five source slots at once and not
+// Gives up the stream and tells the server, which frees the source slots at once and not
 // after the grace time. keepalive lets the request outlive a page that is going away.
 function drop() {
   if (!stream) return;

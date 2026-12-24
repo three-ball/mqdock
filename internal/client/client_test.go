@@ -190,7 +190,8 @@ func TestLimitsAndEnd(t *testing.T) {
 
 		m.CloseSession("b")
 		synctest.Wait()
-		if _, err := m.Stream(b.ID, 1); err == nil || m.tails[1] != 2 || f.shut != 5 { // 1 failed, 1 removed, 3 of b
+		left := (maxTails+1)/2 - 1                                                                      // of a
+		if _, err := m.Stream(b.ID, 1); err == nil || m.tails[1] != left || f.shut != 2+maxTails-left { // 1 failed, 1 removed, the rest of b
 			t.Errorf("after sign-out: %v %d %d", err, m.tails[1], f.shut)
 		}
 		r, _ := a.Attach(0)
@@ -212,7 +213,7 @@ func TestLimitsAndEnd(t *testing.T) {
 			t.Error(err)
 		}
 		synctest.Wait()
-		if len(m.tails) != 0 || f.shut != 7 {
+		if len(m.tails) != 0 || f.shut != 2+maxTails {
 			t.Errorf("after CloseUser: %v %d", m.tails, f.shut)
 		}
 

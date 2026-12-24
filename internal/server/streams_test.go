@@ -155,15 +155,15 @@ func TestStreams(t *testing.T) {
 		t.Error("after a role change:", got)
 	}
 
-	// So does signing out; and the five sources are counted over all tabs.
+	// So does signing out; and the sources are counted over all tabs.
 	c := e.login("editor")
 	a, b := e.newStream(c), e.newStream(c)
-	for i := range 6 {
+	for i := range 9 { // one more than the eight allowed
 		path, want := a, 201
 		if i%2 == 1 {
 			path = b
 		}
-		if i == 5 {
+		if i == 8 {
 			want = 429
 		}
 		if w := e.request(c, "POST", path+"/tails", `{"connection":"secret","topic":"x"}`); w.Code != want {
