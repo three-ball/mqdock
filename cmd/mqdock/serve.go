@@ -87,7 +87,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	app := server.New(server.Options{
 		UI:   ui,
 		Auth: users, Audit: audit.New(db), Registry: registry,
-		Templates: library.Templates(db), Flows: library.Flows(db), Runner: runs,
+		DB: db, Templates: library.Templates(db), Flows: library.Flows(db), Runner: runs,
 		// Only variables named for this: editors can read them through a template.
 		Env:          func(name string) (string, bool) { return os.LookupEnv("MQDOCK_VAR_" + name) },
 		SecureCookie: os.Getenv("MQDOCK_SECURE_COOKIE") != "", Log: log,

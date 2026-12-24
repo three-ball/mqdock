@@ -80,6 +80,15 @@ var migrations = []string{
 		message    TEXT NOT NULL DEFAULT '', -- the received message as JSON, cut short
 		PRIMARY KEY (run_id, n)
 	)`,
+	// What the team saved to watch again. start and filter are as the Add source form has them.
+	`CREATE TABLE sources (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		connection TEXT NOT NULL COLLATE NOCASE,
+		topic      TEXT NOT NULL,
+		start      TEXT NOT NULL,
+		filter     TEXT NOT NULL,
+		UNIQUE (connection, topic)
+	)`,
 }
 
 // Open opens dir/mqdock.db, creating both, readable by the owner only.

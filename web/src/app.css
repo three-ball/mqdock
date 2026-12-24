@@ -82,3 +82,12 @@ button.mq-node { padding: 0; border: 0; cursor: pointer; }
 button.mq-node:hover { outline: 1px solid var(--text-muted); outline-offset: 2px; }
 .mq-source b button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: copy; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .mq-source b button:hover { text-decoration: underline; }
+
+/* Saved sources, to add with one click. */
+.mq-saved h3 { font-size: 12px; font-weight: 500; color: var(--text-muted); margin: 0 0 4px; }
+.mq-saved ul { list-style: none; margin: 0 0 16px; padding: 0; max-height: 34vh; overflow: auto; }
+.mq-saved li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--fill); }
+.mq-saved .pick { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 7px 8px; border-radius: var(--radius-sm); cursor: pointer; }
+.mq-saved .pick:hover { background: var(--fill); }
+.mq-saved b { display: block; font: 500 12px var(--font-mono); overflow-wrap: anywhere; }
+.mq-saved small { color: var(--text-muted); font-size: 12px; }

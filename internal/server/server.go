@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -36,6 +37,7 @@ type Options struct {
 	Registry    *registry.Registry
 	Connections []*config.Connection
 	// Templates, Flows and Runner serve the saved payloads and test flows; all three or none.
+	DB        *sql.DB // for the saved sources
 	Templates *library.Shelf
 	Flows     *library.Shelf
 	Runner    *runner.Runner
@@ -63,6 +65,7 @@ type Server struct {
 	open  func(*config.Connection) (broker.Driver, error)
 	check func(context.Context, *config.Connection) error
 
+	db        *sql.DB // the saved sources; nil leaves them out
 	templates *library.Shelf
 	flows     *library.Shelf
 	runner    *runner.Runner
@@ -91,6 +94,7 @@ func New(o Options) *Server {
 	}
 	s.open = s.counted(s.open)
 	s.templates, s.flows, s.runner, s.env = o.Templates, o.Flows, o.Runner, o.Env
+	s.db = o.DB
 	s.streams, s.heartbeat = client.New(s.open), 15*time.Second
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
@@ -119,6 +123,9 @@ func New(o Options) *Server {
 	s.handle("POST /api/connections/{name}/publish", policy.Viewer, s.publish)
 	if s.runner != nil {
 		s.libraryRoutes()
+	}
+	if s.db != nil {
+		s.sourceRoutes()
 	}
 	s.handle("POST /api/streams", policy.Viewer, s.newStream)
 	s.handle("DELETE /api/streams/{id}", policy.Viewer, s.closeStream)

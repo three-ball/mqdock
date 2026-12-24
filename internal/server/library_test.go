@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -59,7 +60,7 @@ func TestTemplatesAndFlows(t *testing.T) {
 	echo := &echoBroker{}
 	e := newEnv(t, func(o *Options) {
 		o.Connections, o.Open, o.Audit = testConnections(t), echo.open, audit.New(db)
-		o.Templates, o.Flows, o.Runner = library.Templates(db), library.Flows(db), runs
+		o.DB, o.Templates, o.Flows, o.Runner = db, library.Templates(db), library.Flows(db), runs
 		o.Env = func(name string) (string, bool) { return "lab", name == "SITE" }
 	})
 	viewer, editor, admin := e.login("viewer"), e.login("editor"), e.login("admin")
@@ -152,5 +153,51 @@ func TestTemplatesAndFlows(t *testing.T) {
 	third := strconv.FormatInt(decode[flowJSON](t, w).ID, 10)
 	if w := e.request(editor, "POST", "/api/flows/"+third+"/runs", ""); w.Code != 403 {
 		t.Error("published outside the allowlist:", w.Code, w.Body)
+	}
+}
+
+func TestSavedSources(t *testing.T) {
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	e := newEnv(t, func(o *Options) { o.Connections, o.DB, o.Audit = testConnections(t), db, audit.New(db) })
+	viewer, editor := e.login("viewer"), e.login("editor")
+
+	body := `{"connection":"emqx","topic":"test/+/state","filter":"on"}`
+	if w := e.request(viewer, "POST", "/api/sources", body); w.Code != 403 {
+		t.Error("a viewer saved a source:", w.Code)
+	}
+	for _, bad := range []string{`{"connection":"emqx","topic":""}`, `{"connection":"emqx","topic":"t","from":"offset"}`} {
+		if w := e.request(editor, "POST", "/api/sources", bad); w.Code != 400 {
+			t.Error(bad, w.Code)
+		}
+	}
+	if w := e.request(editor, "POST", "/api/sources", `{"connection":"nope","topic":"t"}`); w.Code != 404 {
+		t.Error("an unknown connection:", w.Code)
+	}
+	// Saving the same topic again changes the one there is.
+	for _, b := range []string{body, strings.Replace(body, `"on"`, `"off"`, 1)} {
+		if w := e.request(editor, "POST", "/api/sources", b); w.Code != 200 {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	list := func() []savedSource {
+		return decode[map[string][]savedSource](t, e.request(viewer, "GET", "/api/sources", ""))["sources"]
+	}
+	got := list()
+	if len(got) != 1 || got[0].Filter != "off" {
+		t.Fatalf("%+v", got)
+	}
+	path := fmt.Sprintf("/api/sources/%d", got[0].ID)
+	if w := e.request(viewer, "DELETE", path, ""); w.Code != 403 {
+		t.Error("a viewer deleted a source:", w.Code)
+	}
+	if w := e.request(editor, "DELETE", path, ""); w.Code != 204 || len(list()) != 0 {
+		t.Error(w.Code, list())
+	}
+	if w := e.request(editor, "DELETE", path, ""); w.Code != 404 {
+		t.Error("deleted twice:", w.Code)
 	}
 }

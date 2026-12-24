@@ -1,11 +1,13 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import { Icon } from "../icons";
+import { useMe } from "../session";
 import { ReadKey } from "./readkey";
 import { addSource, replaceSource, type Source, type SourceSpec, type Start } from "./store";
 
 type Connection = { name: string; kind: "mqtt" | "kafka" | "redis"; mode: string };
+type Saved = { id: number; connection: string; topic: string; from?: Start; filter?: string };
 
 // A datetime-local input takes the time of this machine, without a zone.
 const local = (iso: string) => new Date(Date.parse(iso) - new Date(iso).getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
@@ -19,7 +21,30 @@ export function AddSource({ source, onClose }: { source?: Source; onClose: () =>
   const [chosen, setChosen] = useState(source?.connection ?? "");
   const [from, setFrom] = useState<Start>(source?.from ?? "latest");
   const [keys, setKeys] = useState(false); // Redis: read a key in place of watching a channel
-  const add = useMutation({ mutationFn: (spec: SourceSpec) => (source ? replaceSource(source, spec) : addSource(spec)), onSuccess: onClose });
+  const me = useMe();
+  const editor = me.data?.role === "editor" || me.data?.role === "admin";
+  const queryClient = useQueryClient();
+  const saved = useQuery({ queryKey: ["sources"], queryFn: async () => (await api<{ sources: Saved[] }>("GET", "/api/sources")).sources });
+  const reload = () => queryClient.invalidateQueries({ queryKey: ["sources"] });
+  const forget = useMutation({ mutationFn: (id: number) => api("DELETE", `/api/sources/${id}`), onSettled: reload });
+  const add = useMutation({
+    mutationFn: async ({ spec, keep }: { spec: SourceSpec; keep?: boolean }) => {
+      await (source ? replaceSource(source, spec) : addSource(spec));
+      if (!keep) return;
+      const { connection, topic, filter } = spec;
+      // An offset or a time is for this once; only latest and earliest mean the same later.
+      const from = spec.from === "latest" || spec.from === "earliest" ? spec.from : undefined;
+      await api("POST", "/api/sources", { connection, topic, filter, from });
+      await reload();
+    },
+    onSuccess: onClose,
+  });
+  const quickAdd = (s: Saved) => {
+    const c = connections.data?.find((c) => c.name === s.connection);
+    if (!c) return;
+    const from = c.kind === "kafka" ? (s.from ?? "latest") : undefined;
+    add.mutate({ spec: { connection: c.name, kind: c.kind, mode: c.mode, topic: s.topic, from, filter: s.filter ?? "" } });
+  };
   const connection = connections.data?.find((c) => c.name === chosen) ?? connections.data?.[0];
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -27,7 +52,7 @@ export function AddSource({ source, onClose }: { source?: Source; onClose: () =>
     if (!connection) return;
     const data = new FormData(e.currentTarget);
     const kafka = connection.kind === "kafka";
-    add.mutate({
+    const spec: SourceSpec = {
       connection: connection.name,
       kind: connection.kind,
       mode: connection.mode,
@@ -36,7 +61,8 @@ export function AddSource({ source, onClose }: { source?: Source; onClose: () =>
       from: kafka ? from : undefined,
       offset: kafka && from === "offset" ? Number(data.get("offset")) : undefined,
       time: kafka && from === "time" ? new Date(String(data.get("time"))).toISOString() : undefined,
-    });
+    };
+    add.mutate({ spec, keep: data.get("keep") === "on" });
   };
 
   return (
@@ -53,6 +79,34 @@ export function AddSource({ source, onClose }: { source?: Source; onClose: () =>
         </p>
       )}
       {connections.data?.length === 0 && <p className="hint">There is no connection you can read. An admin adds them in connections.yaml.</p>}
+      {!!saved.data?.length && (
+        <section className="mq-saved" aria-label="Saved sources">
+          <h3>Saved</h3>
+          <ul>
+            {saved.data.map((s) => (
+              <li key={s.id}>
+                <button type="button" className="pick" disabled={add.isPending} title={`Add ${s.topic}`} onClick={() => quickAdd(s)}>
+                  <b>{s.topic}</b>
+                  <small>
+                    {s.connection}
+                    {s.filter ? `, containing ${s.filter}` : ""}
+                  </small>
+                </button>
+                {editor && (
+                  <button type="button" className="mq-btn mq-btn--icon" aria-label={`Delete saved ${s.topic}`} title="Delete from saved" onClick={() => forget.mutate(s.id)}>
+                    <Icon name="x" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {forget.isError && (
+        <p className="er" role="alert">
+          {forget.error.message}
+        </p>
+      )}
       {connection && (
         <form className="mq-form" onSubmit={submit}>
           <label>
@@ -120,6 +174,12 @@ export function AddSource({ source, onClose }: { source?: Source; onClose: () =>
                 Only show messages containing
                 <input className="mq-input" name="filter" defaultValue={source?.filter} placeholder="Optional" spellCheck={false} />
               </label>
+              {editor && (
+                <label className="c">
+                  <input type="checkbox" name="keep" />
+                  Save for quick add
+                </label>
+              )}
               {add.isError && (
                 <p className="er" role="alert">
                   {add.error.message}
