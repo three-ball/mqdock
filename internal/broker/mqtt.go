@@ -60,6 +60,7 @@ func NewMQTT(c *config.Connection) (*MQTT, error) {
 	if u.Scheme == "mqtts" && t == nil {
 		t = &tls.Config{MinVersion: tls.VersionTLS12} // system CAs
 	}
+	acceptCommonName(t, u.Hostname())
 	ctx, cancel := context.WithCancel(context.Background())
 	return &MQTT{conn: c, url: u, tls: t, ctx: ctx, cancel: cancel}, nil
 }

@@ -155,6 +155,8 @@ connections:
     mode: read-only
 ```
 
+With `ca_file` (or a CA certificate pasted in the UI), an MQTT or Redis server certificate that has no subject alternative name is accepted by its common name, as mosquitto does. Kafka requires the name in the certificate.
+
 Publishing is refused unless the connection is `read-write` and the topic is in its `publish_allowlist`. mqdock reads Kafka without a consumer group and leaves no MQTT session behind. On Redis, `PUBLISH` is the only command it sends that changes anything; reading a key uses `TYPE`, `PTTL`, `GETRANGE` and `HSCAN`, and shows strings and hashes, cut at 1 MiB. Anyone who may read a connection may read any of its keys, so give mqdock a Redis user limited to what your team may see.
 
 ### Test flows

@@ -52,6 +52,7 @@ func NewRedis(c *config.Connection) (*Redis, error) {
 	if u.Scheme == "rediss" && t == nil {
 		t = &tls.Config{MinVersion: tls.VersionTLS12} // the system's certificates
 	}
+	acceptCommonName(t, u.Hostname())
 	db := 0
 	if p := strings.Trim(u.Path, "/"); p != "" {
 		if db, err = strconv.Atoi(p); err != nil {
