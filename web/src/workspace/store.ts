@@ -228,6 +228,17 @@ export async function replaceSource(old: Source, spec: SourceSpec): Promise<void
 
 const specOf = ({ connection, kind, mode, topic, from, offset, time, filter }: SourceSpec): SourceSpec => ({ connection, kind, mode, topic, from, offset, time, filter });
 
+/** Puts a source's column at another place, so that the order can follow the message's way. */
+export function moveSource(id: number, to: number) {
+  const from = state.sources.findIndex((s) => s.id === id);
+  if (from < 0 || from === to || to < 0 || to >= state.sources.length) return;
+  const sources = [...state.sources];
+  sources.splice(to, 0, ...sources.splice(from, 1));
+  set({ sources });
+}
+
+export const orderSources = (ids: number[]) => set({ sources: ids.map((id) => state.sources.find((s) => s.id === id)!) });
+
 export function setFilter(source: Source, filter: string) {
   source.filter = filter;
   set({ sources: [...state.sources] });

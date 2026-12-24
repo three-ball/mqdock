@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Buffer, type MessageRow } from "./buffer.ts";
-import { laneCount, linked, summary, trace } from "./follow.ts";
+import { byPath, laneCount, linked, summary, trace } from "./follow.ts";
 
 const sources = [
   { id: 1, kind: "mqtt" as const, topic: "test/device/+/telemetry" },
@@ -42,4 +42,12 @@ test("other traffic gets lanes beside the followed one", () => {
   assert.equal(laneCount(true, true, 1, 0), 8);
   assert.equal(laneCount(false, true, 0, 0), 7);
   assert.equal(laneCount(true, true, 400, 3), 21);
+});
+
+test("columns sort by the way of the followed message", () => {
+  const hops = (...ids: number[]) => ids.map((source) => ({ source }));
+  assert.deepEqual(byPath([1, 2, 3, 4], hops(1, 4, 2, 3)), [1, 4, 2, 3]);
+  // 2 never saw it and stays where it is.
+  assert.deepEqual(byPath([1, 2, 3, 4], hops(4, 3, 1)), [4, 2, 3, 1]);
+  assert.deepEqual(byPath([1, 2], hops()), [1, 2]);
 });

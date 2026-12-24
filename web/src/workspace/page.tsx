@@ -4,12 +4,12 @@ import { Icon } from "../icons";
 import { useMe } from "../session";
 import { AddSource } from "./addsource";
 import { contains, type MessageRow, type Row } from "./buffer";
-import { isMessage, summary, trace } from "./follow";
+import { byPath, isMessage, summary, trace } from "./follow";
 import { MessagePanel } from "./panel";
 import { pretty } from "./payload";
 import { PublishPanel } from "./publish";
 import { Sources, clock } from "./sources";
-import { buffer, clear, maxSources, select, setDraft, setFollow, toggleOnly, togglePause, useWorkspace, watchAgain, type Source } from "./store";
+import { buffer, clear, maxSources, select, setDraft, setFollow, toggleOnly, togglePause, useWorkspace, watchAgain, orderSources, type Source } from "./store";
 import { Messages } from "./table";
 
 export function Workspace() {
@@ -28,6 +28,8 @@ export function Workspace() {
   const held = paused === null ? buffer.rows : buffer.rows.filter((r) => r.seq <= paused);
   const visible: Row[] = held.filter((r) => r.kind === "note" || contains(r.message, filters.get(r.source) ?? ""));
   const hops = trace(visible, sources.map((s) => s.id), follow, selected);
+  const ids = sources.map((s) => s.id);
+  const sorted = byPath(ids, hops);
   const rows = only && hops.length ? visible.filter((r) => r.kind === "note" || contains(r.message, follow)) : visible;
   const waiting = paused === null ? 0 : buffer.rows.filter((r) => r.kind === "message" && r.seq > paused).length;
   const full = sources.length >= maxSources;
@@ -150,6 +152,15 @@ export function Workspace() {
             </span>
             <button type="button" className="mq-btn" aria-pressed={only} disabled={!hops.length} onClick={toggleOnly}>
               Only this message
+            </button>
+            <button
+              type="button"
+              className="mq-btn"
+              disabled={sorted.every((id, i) => id === ids[i])}
+              title="Put the columns in the order the followed message reached them"
+              onClick={() => orderSources(sorted)}
+            >
+              Sort by path
             </button>
             <button type="button" className="mq-btn" onClick={togglePause} title="The buffer keeps receiving while paused">
               <Icon name={paused === null ? "pa" : "pl"} />

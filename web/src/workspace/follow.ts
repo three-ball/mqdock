@@ -20,6 +20,16 @@ export function trace(rows: Row[], sources: number[], needle: string, anchor?: M
   return [...found.values()].sort((a, b) => a.at - b.at || a.seq - b.seq);
 }
 
+/**
+ * The sources in the order the followed message reached them. One that never saw it keeps its
+ * place: not seeing it says nothing about where it belongs.
+ */
+export function byPath(sources: number[], hops: { source: number }[]): number[] {
+  const path = hops.map((h) => h.source).filter((id) => sources.includes(id));
+  let next = 0;
+  return sources.map((id) => (path.includes(id) ? path[next++] : id));
+}
+
 export const duration = (ms: number) => (ms < 1000 ? `${Number(ms.toFixed(1))} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 export function summary(hops: MessageRow[], sources: { id: number; topic: string }[]): string {

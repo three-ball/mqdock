@@ -1,15 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import { Glyph, Icon, kindName } from "../icons";
 import { contains, type MessageRow, type Row } from "./buffer";
 import { isMessage, laneCount, linked } from "./follow";
 import { Lanes } from "./lanes";
 import { copyText } from "../copy";
-import { removeSource, setFilter, type Source } from "./store";
+import { moveSource, removeSource, setFilter, type Source } from "./store";
 
 export const clock = (at: number) => {
   const d = new Date(at);
   return `${d.toLocaleTimeString("en-GB")}.${String(d.getMilliseconds()).padStart(3, "0")}`;
 };
+
+const dragType = "application/x-mqdock-source";
 
 /** The heads of the table's columns, one per source, over the brokers they come from. */
 type Props = { sources: Source[]; rows: Row[]; hops: MessageRow[]; follow: string; paused: boolean; onEdit: (s: Source) => void };
@@ -56,13 +58,30 @@ export function Sources({ sources, rows, hops, follow, paused, onEdit }: Props) 
         const left = `calc(112px + ${i} * ${column} + 12px)`;
         const name = kindName[s.kind];
         const problem = s.status === "closed" ? "Stopped" : "Disconnected, retrying";
+        // Dropping one column's broker or heading on another puts it at that place.
+        const target = {
+          onDragOver: (e: DragEvent) => e.dataTransfer.types.includes(dragType) && e.preventDefault(),
+          onDrop: (e: DragEvent) => {
+            e.preventDefault();
+            moveSource(Number(e.dataTransfer.getData(dragType)), i);
+          },
+        };
+        const drag = { draggable: true, onDragStart: (e: DragEvent) => e.dataTransfer.setData(dragType, String(s.id)) };
         return (
           <div key={s.id}>
-            <button type="button" className={`mq-node ${down ? "down" : ""}`} style={{ left }} data-n={i} aria-label={`Edit ${name} ${s.topic}`} title="Edit source" onClick={() => onEdit(s)}>
+            <button type="button" className={`mq-node ${down ? "down" : ""}`} style={{ left }} data-n={i} aria-label={`Edit ${name} ${s.topic}`} title="Click to edit. Drag, or press left and right, to move." onClick={() => onEdit(s)} {...drag} {...target}
+              onKeyDown={(e) => {
+                const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+                if (!step) return;
+                e.preventDefault();
+                const node = e.currentTarget;
+                moveSource(s.id, i + step);
+                requestAnimationFrame(() => node.focus()); // moving the element can drop the focus
+              }}>
               <Glyph kind={s.kind} />
             </button>
-            <section className={`mq-source ${tight ? "tight" : ""}`} style={{ left, width: `calc(${column} - 16px)` }} aria-label={`${name} ${s.topic}`} data-n={i}>
-              <b title={`${name} ${s.topic}`}>
+            <section className={`mq-source ${tight ? "tight" : ""}`} style={{ left, width: `calc(${column} - 16px)` }} aria-label={`${name} ${s.topic}`} data-n={i} {...target}>
+              <b title={`${name} ${s.topic}`} {...drag}>
                 <i>{name}</i>{" "}
                 <button type="button" className="copy" aria-label={`Copy ${s.topic}`} title={`Copy ${s.topic}`} onClick={() => copyText(s.topic).then((ok) => setCopied({ id: s.id, ok }))}>
                   {s.topic}
