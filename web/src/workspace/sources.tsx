@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Glyph, Icon, kindName } from "../icons";
-import type { MessageRow, Row } from "./buffer";
-import { linked } from "./follow";
+import { contains, type MessageRow, type Row } from "./buffer";
+import { isMessage, laneCount, linked } from "./follow";
 import { Lanes } from "./lanes";
 import { copyText } from "../copy";
 import { removeSource, setFilter, type Source } from "./store";
@@ -12,9 +12,9 @@ export const clock = (at: number) => {
 };
 
 /** The heads of the table's columns, one per source, over the brokers they come from. */
-type Props = { sources: Source[]; rows: Row[]; hops: MessageRow[]; following: boolean; paused: boolean; onEdit: (s: Source) => void };
+type Props = { sources: Source[]; rows: Row[]; hops: MessageRow[]; follow: string; paused: boolean; onEdit: (s: Source) => void };
 
-export function Sources({ sources, rows, hops, following, paused, onEdit }: Props) {
+export function Sources({ sources, rows, hops, follow, paused, onEdit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -39,9 +39,11 @@ export function Sources({ sources, rows, hops, following, paused, onEdit }: Prop
   const rates = sources.map((s) => Math.round(s.recent.filter((t) => t > now - 5000).length / 5));
   const xs = sources.map((_, i) => 112 + i * ((width - 112) / sources.length) + 12);
   const links = linked(rows, sources).flatMap((shared, a) => {
-    if (!shared || sources[a].status !== "ready" || sources[a + 1].status !== "ready") return [];
-    // More traffic, more lines.
-    return [{ a, count: Math.max(1, Math.min(21, Math.round(Math.min(rates[a], rates[a + 1]) / 2))) }];
+    const pair = [sources[a], sources[a + 1]];
+    if (pair.some((s) => s.status !== "ready")) return [];
+    const crowd = follow !== "" && rows.some((r) => isMessage(r) && pair.some((s) => s.id === r.source) && !contains(r.message, follow));
+    const count = laneCount(shared, crowd, rates[a], rates[a + 1]);
+    return count ? [{ a, count }] : [];
   });
 
   return (
@@ -84,7 +86,7 @@ export function Sources({ sources, rows, hops, following, paused, onEdit }: Prop
               ) : hop ? (
                 <time>{clock(hop.at)}</time>
               ) : (
-                <time className="no">{s.filter ? `Filtered by ${s.filter}` : following ? "Not seen here" : `Listening since ${clock(s.since).slice(0, 8)}`}</time>
+                <time className="no">{s.filter ? `Filtered by ${s.filter}` : follow ? "Not seen here" : `Listening since ${clock(s.since).slice(0, 8)}`}</time>
               )}
               <div className="tools">
                 <button

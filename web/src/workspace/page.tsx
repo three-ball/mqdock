@@ -204,7 +204,7 @@ export function Workspace() {
           </div>
         ) : (
           <>
-            <Sources sources={sources} rows={held} hops={hops} following={follow !== ""} paused={paused !== null} onEdit={(s) => {
+            <Sources sources={sources} rows={held} hops={hops} follow={follow} paused={paused !== null} onEdit={(s) => {
               select(null);
               setDraft({ open: false });
               setAdding(s);

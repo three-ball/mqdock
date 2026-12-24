@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Buffer, type MessageRow } from "./buffer.ts";
-import { linked, summary, trace } from "./follow.ts";
+import { laneCount, linked, summary, trace } from "./follow.ts";
 
 const sources = [
   { id: 1, kind: "mqtt" as const, topic: "test/device/+/telemetry" },
@@ -33,4 +33,13 @@ test("neighbours are linked by the Kafka key and the wildcard level", () => {
   assert.deepEqual(linked(b.rows, sources), [false]);
   add(b, 2, 3, "device.telemetry", "aa");
   assert.deepEqual(linked(b.rows, sources), [true]);
+});
+
+test("other traffic gets lanes beside the followed one", () => {
+  assert.equal(laneCount(false, false, 9, 9), 0);
+  assert.equal(laneCount(true, false, 1, 0), 1);
+  // Quiet, or not sharing an id: the crowd still shows.
+  assert.equal(laneCount(true, true, 1, 0), 8);
+  assert.equal(laneCount(false, true, 0, 0), 7);
+  assert.equal(laneCount(true, true, 400, 3), 21);
 });

@@ -62,5 +62,14 @@ export function linked(rows: Row[], sources: Watched[]): boolean[] {
   return seen.slice(1).map((b, i) => [...b].some((v) => seen[i].has(v)));
 }
 
+/**
+ * How many grey lanes join two neighbours: more traffic, more lines. While a value is followed,
+ * "crowd" says other messages are about too, and they need lanes beside the followed one.
+ */
+export function laneCount(shared: boolean, crowd: boolean, rateA: number, rateB: number): number {
+  if (crowd) return Math.min(21, 7 + Math.max(rateA, rateB));
+  return shared ? Math.max(1, Math.min(21, Math.round(Math.min(rateA, rateB) / 2))) : 0;
+}
+
 /** The name a message goes by in the table. */
 export const nameOf = (r: MessageRow) => (r.message.key ? textOf(r.message.key) || "Binary key" : r.message.topic);
