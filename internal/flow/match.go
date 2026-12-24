@@ -172,7 +172,7 @@ func (e *Expect) Matches(m *broker.Message) bool {
 	if len(e.Match.values) == 0 {
 		return true
 	}
-	doc, err := decodeJSON(m.Value)
+	doc, err := decodeJSON(m.Payload())
 	if err != nil {
 		return false
 	}
@@ -196,11 +196,11 @@ func (e *Expect) Check(m *broker.Message) error {
 }
 
 func (a *Assert) check(m *broker.Message) error {
-	what, found, got := "payload", true, any(string(m.Value))
+	what, found, got := "payload", true, any(string(m.Payload()))
 	switch {
 	case a.JSONPath != "":
 		what = a.JSONPath
-		doc, err := decodeJSON(m.Value)
+		doc, err := decodeJSON(m.Payload())
 		if err != nil {
 			return fmt.Errorf("%s: the payload is not JSON", what)
 		}

@@ -91,3 +91,11 @@ button.mq-node:hover { outline: 1px solid var(--text-muted); outline-offset: 2px
 .mq-saved .pick:hover { background: var(--fill); }
 .mq-saved b { display: block; font: 500 12px var(--font-mono); overflow-wrap: anywhere; }
 .mq-saved small { color: var(--text-muted); font-size: 12px; }
+ul.mq-saved { list-style: none; margin: 0 0 16px; padding: 0; }
+.mq-saved.narrow { max-width: 720px; }
+.mq-form > .hint { display: block; }
+.mq-form fieldset > .mq-btn { justify-self: start; }
+.mq-saved span.pick { cursor: default; }
+.mq-saved span.pick:hover { background: none; }
+.scroll.pad h2 { margin: 24px 0 8px; }
+.mq-form fieldset { border: 1px solid var(--divider); border-radius: var(--radius-md); padding: 12px; display: grid; gap: 10px; }

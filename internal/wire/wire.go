@@ -48,6 +48,9 @@ type Message struct {
 	ContentType     string     `json:"content_type,omitempty"`
 	CorrelationData *Bytes     `json:"correlation_data,omitempty"`
 	Value           *Bytes     `json:"value"`
+	Decoded         string     `json:"decoded,omitempty"` // the value as JSON, by its schema
+	DecodedAs       string     `json:"decoded_as,omitempty"`
+	DecodeError     string     `json:"decode_error,omitempty"`
 }
 
 // FromBroker converts a message; kind says which of its fields mean something.
@@ -55,6 +58,7 @@ func FromBroker(m *broker.Message, kind string) Message {
 	j := Message{
 		ReceivedAt: m.ReceivedAt, Topic: m.Topic, Retained: m.Retained, ContentType: m.ContentType,
 		Key: ToBytes(m.Key), CorrelationData: ToBytes(m.CorrelationData), Value: ToBytes(m.Value),
+		Decoded: string(m.Decoded), DecodedAs: m.DecodedAs, DecodeError: m.DecodeError,
 	}
 	if j.Value == nil {
 		j.Value = ToBytes([]byte{})
@@ -76,14 +80,20 @@ func FromBroker(m *broker.Message, kind string) Message {
 
 // Shorten cuts a payload larger than max, keeping text valid UTF-8, and reports whether it did.
 func Shorten(m *broker.Message, max int) (*broker.Message, bool) {
-	if len(m.Value) <= max {
+	if len(m.Value) <= max && len(m.Decoded) <= max {
 		return m, false
+	}
+	short := *m
+	if len(short.Decoded) > max {
+		short.Decoded = nil // half a JSON document reads as nothing
+	}
+	if len(m.Value) <= max {
+		return &short, true
 	}
 	end := max
 	for i := 0; i < utf8.UTFMax && end > 0 && utf8.Valid(m.Value) && !utf8.RuneStart(m.Value[end]); i++ {
 		end--
 	}
-	short := *m
 	short.Value = m.Value[:end]
 	return &short, true
 }

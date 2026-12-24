@@ -9,6 +9,7 @@ import { queryClient } from "./session";
 import { Audit } from "./screens/audit";
 import { Connections } from "./screens/connections";
 import { FlowPage, Flows } from "./screens/flows";
+import { SchemasPage } from "./screens/schemas";
 import { Templates } from "./screens/templates";
 import { Users } from "./screens/users";
 import { Empty, Page, Shell } from "./shell";
@@ -41,6 +42,7 @@ const routes = [
   page("/flows", Flows),
   page("/flows/$id", FlowPage),
   page("/templates", Templates),
+  page("/schemas", SchemasPage),
   page("/connections", Connections),
   page("/users", Users),
   page("/audit", Audit),

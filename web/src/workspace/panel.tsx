@@ -16,8 +16,10 @@ type Props = { row: MessageRow; source: Source; onClose: () => void; onFollow?: 
 export function MessagePanel({ row, source, onClose, onFollow, onCopy }: Props) {
   const m = row.message;
   const binary = m.value.text === undefined;
+  // Decoded by a schema, the JSON tab shows that; Hex and Text keep the bytes as they came.
+  const source_json = m.decoded === undefined ? m.value : { text: m.decoded };
   const [chosen, setTab] = useState<Tab | null>(null);
-  const tab = chosen ?? (binary ? "Hex" : pretty(m.value) === null ? "Text" : "JSON");
+  const tab = chosen ?? (pretty(source_json) !== null ? "JSON" : binary ? "Hex" : "Text");
   const kind = kindName[source.kind];
 
   const facts: [string, string][] = [
@@ -38,6 +40,7 @@ export function MessagePanel({ row, source, onClose, onFollow, onCopy }: Props) 
     ["Received", clock(row.at)],
     ...(m.broker_time ? ([["Broker time", clock(Date.parse(m.broker_time))]] as [string, string][]) : []),
     ["Size", size(row.size)],
+    ...(m.decoded_as ? ([["Decoded as", m.decoded_as]] as [string, string][]) : []),
   ];
 
   const headers = [
@@ -50,7 +53,7 @@ export function MessagePanel({ row, source, onClose, onFollow, onCopy }: Props) 
     if (tab === "Headers") return headers.length ? headers.map((h) => `${h.name}: ${h.value.text ?? `${h.value.base64} (base64)`}`).join("\n") : "No headers";
     if (tab === "Hex") return hex(m.value);
     if (tab === "Text") return binary ? new TextDecoder().decode(bytes(m.value).subarray(0, shown)) : m.value.text!.slice(0, shown);
-    const json = pretty(m.value)?.slice(0, shown);
+    const json = pretty(source_json)?.slice(0, shown);
     return json === undefined ? "Not valid JSON" : <Json text={json} />;
   };
 
@@ -82,6 +85,11 @@ export function MessagePanel({ row, source, onClose, onFollow, onCopy }: Props) 
         <p className="hint">This message is too large to keep whole. Only its first part is here.</p>
       ) : (
         row.size > shown && <p className="hint">Showing the first 64 KB of {size(row.size)}.</p>
+      )}
+      {m.decode_error && (
+        <p className="er" role="alert">
+          Not decoded: {m.decode_error}
+        </p>
       )}
       <div role="tablist" aria-label="Payload format" onKeyDown={arrows}>
         {tabs.map((t) => (

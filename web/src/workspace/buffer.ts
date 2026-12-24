@@ -16,6 +16,9 @@ export type Message = {
   content_type?: string;
   correlation_data?: Bytes;
   value: Bytes;
+  decoded?: string; // the value as JSON, where the topic has a schema
+  decoded_as?: string;
+  decode_error?: string;
 };
 
 type Common = { seq: number; source: number; at: number };
@@ -26,7 +29,7 @@ export type Row = MessageRow | NoteRow;
 /** What one source keeps, by count and by the characters of its payloads. */
 export const limits = { messages: 5000, chars: 32 << 20 };
 
-const chars = (m: Message) => m.value.text?.length ?? m.value.base64?.length ?? 0;
+const chars = (m: Message) => (m.value.text?.length ?? m.value.base64?.length ?? 0) + (m.decoded?.length ?? 0);
 
 export class Buffer {
   rows: Row[] = [];
@@ -77,15 +80,19 @@ export class Buffer {
 /** Binary payloads cannot be searched or previewed as text. */
 export const textOf = (b?: Bytes) => b?.text ?? "";
 
+/** The payload as a person reads it: decoded by its schema, or the text itself. */
+export const readable = (m: Message) => m.decoded ?? m.value.text;
+
 /** One line of a payload for a table cell. */
 export function preview(m: Message): string {
-  if (m.value.text === undefined) return "Binary payload";
-  return m.value.text.slice(0, 300).replace(/\s+/g, " ").trim();
+  const text = readable(m);
+  if (text === undefined) return "Binary payload";
+  return text.slice(0, 300).replace(/\s+/g, " ").trim();
 }
 
 /** Whether a message holds the text a source is filtered by, ignoring case. */
 export function contains(m: Message, needle: string): boolean {
   if (!needle) return true;
   const n = needle.toLowerCase();
-  return [m.topic, textOf(m.key), textOf(m.value), ...(m.headers ?? []).map((h) => textOf(h.value))].some((s) => s.toLowerCase().includes(n));
+  return [m.topic, textOf(m.key), readable(m) ?? "", ...(m.headers ?? []).map((h) => textOf(h.value))].some((s) => s.toLowerCase().includes(n));
 }

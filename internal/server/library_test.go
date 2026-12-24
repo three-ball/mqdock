@@ -15,6 +15,7 @@ import (
 	"github.com/three-ball/mqdock/internal/config"
 	"github.com/three-ball/mqdock/internal/library"
 	"github.com/three-ball/mqdock/internal/runner"
+	"github.com/three-ball/mqdock/internal/schema"
 	"github.com/three-ball/mqdock/internal/store"
 )
 
@@ -245,5 +246,44 @@ func TestSavedViews(t *testing.T) {
 	}
 	if w := e.request(editor, "DELETE", path, ""); w.Code != 204 || len(list()) != 0 {
 		t.Error(w.Code, list())
+	}
+}
+
+func TestSchemas(t *testing.T) {
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	schemas, err := schema.Load(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t, func(o *Options) {
+		o.Connections, o.DB, o.Audit, o.Schemas = testConnections(t), db, audit.New(db), schemas
+	})
+	viewer, editor := e.login("viewer"), e.login("editor")
+
+	upload := `{"files":{"a.proto":"syntax = \"proto3\"; package a; message M { bytes b = 1; }"}}`
+	if w := e.request(viewer, "GET", "/api/schemas", ""); w.Code != 403 {
+		t.Error("a viewer listed schemas:", w.Code)
+	}
+	if w := e.request(editor, "GET", "/api/schemas", ""); !strings.Contains(w.Body.String(), `"files":[]`) {
+		t.Error("an empty list must not be null:", w.Body)
+	}
+	if w := e.request(editor, "POST", "/api/schemas", `{"files":{"a.proto":"nonsense"}}`); w.Code != 400 {
+		t.Error(w.Code, w.Body)
+	}
+	if w := e.request(editor, "POST", "/api/schemas", upload); w.Code != 204 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := e.request(editor, "POST", "/api/decoders", `{"connection":"emqx","pattern":"test/#","type":"a.No"}`); w.Code != 400 {
+		t.Error("an unknown type:", w.Code)
+	}
+	if w := e.request(editor, "POST", "/api/decoders", `{"connection":"emqx","pattern":"test/#","type":"a.M"}`); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := e.request(editor, "DELETE", "/api/schemas/a.proto", ""); w.Code != 400 {
+		t.Error("removed a file in use:", w.Code)
 	}
 }

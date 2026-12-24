@@ -27,6 +27,7 @@ import (
 	"github.com/three-ball/mqdock/internal/policy"
 	"github.com/three-ball/mqdock/internal/registry"
 	"github.com/three-ball/mqdock/internal/runner"
+	"github.com/three-ball/mqdock/internal/schema"
 )
 
 // Options of the server.
@@ -51,6 +52,8 @@ type Options struct {
 	Log          *slog.Logger // nil discards
 	// UI holds the built web pages, index.html at its root; nil serves none.
 	UI fs.FS
+	// Schemas decodes Protobuf payloads; nil leaves them as bytes.
+	Schemas *schema.Store
 }
 
 // Server routes the requests.
@@ -74,6 +77,7 @@ type Server struct {
 
 	streams   *client.Manager
 	heartbeat time.Duration
+	schemas   *schema.Store
 
 	mu         sync.Mutex
 	publishers map[string]publisher // one per connection, shared by all users
@@ -93,6 +97,16 @@ func New(o Options) *Server {
 		s.check = broker.Check
 	}
 	s.open = s.counted(s.open)
+	if s.schemas = o.Schemas; s.schemas != nil {
+		open := s.open
+		s.open = func(c *config.Connection) (broker.Driver, error) {
+			d, err := open(c)
+			if err != nil {
+				return nil, err
+			}
+			return s.schemas.Wrap(c.Name, c.Kind, d), nil
+		}
+	}
 	s.templates, s.flows, s.runner, s.env = o.Templates, o.Flows, o.Runner, o.Env
 	s.db = o.DB
 	s.streams, s.heartbeat = client.New(s.open), 15*time.Second
@@ -127,6 +141,9 @@ func New(o Options) *Server {
 	if s.db != nil {
 		s.sourceRoutes()
 		s.viewRoutes()
+	}
+	if s.schemas != nil {
+		s.schemaRoutes()
 	}
 	s.handle("POST /api/streams", policy.Viewer, s.newStream)
 	s.handle("DELETE /api/streams/{id}", policy.Viewer, s.closeStream)

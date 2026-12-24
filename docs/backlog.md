@@ -19,7 +19,7 @@
 ## Đề xuất thêm (chưa chốt)
 | Việc | Được gì |
 |---|---|
-| Tạo flow từ đường đi đang follow | Khỏi viết YAML tay. **Đã làm, chờ duyệt** |
+| Tạo flow từ đường đi đang follow | Khỏi viết YAML tay. **Xong** |
 | Thống kê độ trễ từng chặng và danh sách message không tới đích | Thấy ca quá hạn mà không phải dò từng id |
 | Xuất đường đi của một message ra Markdown/JSON | Dán vào ticket |
 | Xem key Redis được ghi, hết hạn như một cột (keyspace notifications) | Chạy được, không cần code: thêm source Redis `__keyevent@0__:*`. Redis phải bật `notify-keyspace-events Egx$` |
@@ -32,9 +32,11 @@
 ## v0.5 (roadmap)
 | Việc | Cần bạn quyết |
 |---|---|
-| Giải mã Protobuf | schema lấy từ đâu (upload `.proto` hay schema registry) |
+| Giải mã Protobuf từ file `.proto` upload lên, cả message lồng trong `bytes` | Xong |
 | Đăng nhập một lần (OIDC) | dùng IdP nào, map role ra sao |
 | Load mode (bắn tải) | giới hạn an toàn, cấm trên connection nào |
+
+- Sau bản đầu của Protobuf: publish từ JSON, `mqdock run` cũng decode, Schema Registry.
 
 ## v1.0 (roadmap)
 - Đọc rule của EMQX và tự vẽ đường đi của message (giải quyết tận gốc việc sắp thứ tự cột).

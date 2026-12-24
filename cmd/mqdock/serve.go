@@ -23,6 +23,7 @@ import (
 	"github.com/three-ball/mqdock/internal/library"
 	"github.com/three-ball/mqdock/internal/registry"
 	"github.com/three-ball/mqdock/internal/runner"
+	"github.com/three-ball/mqdock/internal/schema"
 	"github.com/three-ball/mqdock/internal/secret"
 	"github.com/three-ball/mqdock/internal/server"
 	"github.com/three-ball/mqdock/internal/store"
@@ -76,6 +77,10 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	schemas, err := schema.Load(db)
+	if err != nil {
+		return fmt.Errorf("protobuf schemas: %w", err)
+	}
 	runs, err := runner.New(db, keep, log)
 	if err != nil {
 		return err
@@ -87,7 +92,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	app := server.New(server.Options{
 		UI:   ui,
 		Auth: users, Audit: audit.New(db), Registry: registry,
-		DB: db, Templates: library.Templates(db), Flows: library.Flows(db), Runner: runs,
+		DB: db, Templates: library.Templates(db), Flows: library.Flows(db), Runner: runs, Schemas: schemas,
 		// Only variables named for this: editors can read them through a template.
 		Env:          func(name string) (string, bool) { return os.LookupEnv("MQDOCK_VAR_" + name) },
 		SecureCookie: os.Getenv("MQDOCK_SECURE_COOKIE") != "", Log: log,

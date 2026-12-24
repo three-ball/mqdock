@@ -35,6 +35,19 @@ type Message struct {
 	CorrelationData []byte
 	BrokerTime      time.Time // the record timestamp, zero if the broker has none
 	ReceivedAt      time.Time // when mqdock got it; ordering and latency use this one
+
+	// Set when a schema is mapped to the topic. Value keeps the bytes as they arrived.
+	Decoded     []byte // the payload as JSON
+	DecodedAs   string // the message type
+	DecodeError string
+}
+
+// Payload is what a person reads and a flow matches: the decoded form when there is one.
+func (m *Message) Payload() []byte {
+	if m.Decoded != nil {
+		return m.Decoded
+	}
+	return m.Value
 }
 
 // Status of the connection behind a subscription.

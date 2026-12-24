@@ -48,6 +48,10 @@ The screen for a flow run asks `GET /api/runs/{id}` every 500 ms instead.
 - Only admins add connections. `MQDOCK_CONNECTION_HOST_ALLOWLIST` limits the hosts.
 - `/healthz` and `/metrics` need no sign-in.
 
+## Protobuf
+
+Editors upload `.proto` files, then give a connection and topic pattern a message type, and may name `bytes` fields that hold a second message (a TR-369 record holds a `usp.Msg`). Files are compiled from memory, so an import cannot reach the disk. The server decodes what it receives, for the live view and for flows run in the UI; the bytes stay as they came, so Hex and "Publish a copy" are unchanged. `mqdock run` does not decode, and publishing from JSON to Protobuf is not built.
+
 ## Not built
 
-Single sign-on (OIDC), Protobuf decoding, load tests, scheduled flows, Redis Streams and Cluster, Postgres and more than one replica.
+Single sign-on (OIDC), load tests, scheduled flows, Redis Streams and Cluster, Postgres and more than one replica.

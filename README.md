@@ -211,7 +211,7 @@ Reports copy at most 4 KiB of a message, and the JUnit one none, though a failed
 | v0.1 | Command line: publish and watch on MQTT 5, MQTT 3.1.1 and Kafka; run MQTT to Kafka tests |
 | v0.2 | Web UI, local users, roles, audit log |
 | **v0.3** (this code) | Tests in the UI with history, Redis, connections added in the UI and stored encrypted |
-| v0.5 | Single sign-on (OIDC), Protobuf decoding, load mode |
+| v0.5 | Single sign-on (OIDC), load mode. Protobuf decoding is in already |
 | v1.0 | Read EMQX rules and draw the message path from them |
 
 ## Build from source

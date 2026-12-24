@@ -95,6 +95,19 @@ var migrations = []string{
 		name    TEXT NOT NULL COLLATE NOCASE UNIQUE,
 		sources TEXT NOT NULL
 	)`,
+	// Uploaded .proto files, and which message type the payloads of a topic have.
+	`CREATE TABLE protos (
+		name   TEXT PRIMARY KEY,
+		source TEXT NOT NULL
+	);
+	CREATE TABLE decoders (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		connection TEXT NOT NULL COLLATE NOCASE,
+		pattern    TEXT NOT NULL,
+		type       TEXT NOT NULL,
+		nested     TEXT NOT NULL, -- JSON: bytes fields that hold another message
+		UNIQUE (connection, pattern)
+	)`,
 }
 
 // Open opens dir/mqdock.db, creating both, readable by the owner only.

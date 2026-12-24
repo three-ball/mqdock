@@ -65,23 +65,24 @@ func CanWrite(u *User, c *config.Connection, topic string) error {
 		return deny(c, fmt.Sprintf("%q is not a topic you can publish to", topic))
 	}
 	for _, pattern := range c.PublishAllowlist {
-		switch c.Kind {
-		case config.MQTT:
-			if matchFilter(pattern, topic) {
-				return nil
-			}
-		case config.Redis:
-			if ok, err := path.Match(pattern, topic); ok && err == nil {
-				return nil
-			}
-		case config.Kafka:
-			// Kafka topic names have no '/', so '*' matches any run of characters.
-			if ok, err := path.Match(pattern, topic); ok && err == nil && !strings.ContainsRune(topic, '/') {
-				return nil
-			}
+		if MatchTopic(c.Kind, pattern, topic) {
+			return nil
 		}
 	}
 	return deny(c, fmt.Sprintf("topic %q is not in publish_allowlist", topic))
+}
+
+// MatchTopic matches a topic against a pattern, as the kind of connection writes them.
+func MatchTopic(kind, pattern, topic string) bool {
+	if kind == config.MQTT {
+		return matchFilter(pattern, topic)
+	}
+	// Kafka topic names have no '/', so '*' matches any run of characters.
+	if kind == config.Kafka && strings.ContainsRune(topic, '/') {
+		return false
+	}
+	ok, err := path.Match(pattern, topic)
+	return ok && err == nil
 }
 
 // matchFilter matches a topic against an MQTT topic filter.

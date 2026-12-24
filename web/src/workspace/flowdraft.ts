@@ -1,6 +1,6 @@
 // A first draft of a flow from the path of a followed value: publish what the first source
 // saw, expect the rest. No React here, so that it can be tested.
-import type { MessageRow } from "./buffer.ts";
+import { readable, type MessageRow } from "./buffer.ts";
 
 type Watched = { id: number; connection: string; kind: "mqtt" | "kafka" | "redis"; topic: string };
 
@@ -70,7 +70,8 @@ export function flowFromPath(hops: MessageRow[], sources: Watched[], needle: str
     const { connection, kind } = source(hop);
     const m = hop.message;
     let match = "";
-    const found = m.value.text === undefined ? null : find(json(m.value.text), needle);
+    const text = readable(m);
+    const found = text === undefined ? null : find(json(text), needle);
     const header = m.headers?.find((h) => h.value.text?.includes(needle));
     if (kind === "kafka" && m.key?.text?.includes(needle)) match = `{ key: ${fill(m.key.text)} }`;
     else if (found) match = `{ jsonpath: { ${q(found[0])}: ${typeof found[1] === "number" ? found[1] : fill(found[1])} } }`;
