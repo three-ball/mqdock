@@ -5,6 +5,7 @@ import { api } from "../api";
 import { Icon } from "../icons";
 import { useMe } from "../session";
 import { Empty, Page } from "../shell";
+import { Json } from "../workspace/json";
 import type { Connection } from "./connform";
 import { FlowDiagram } from "./flowdiagram";
 import { median, path, type FlowStep, type RunStep, type RunSummary } from "./runview";
@@ -252,7 +253,9 @@ function FlowDetail({ flow }: { flow?: Flow }) {
                   {r?.message && (
                     <details>
                       <summary>Received message</summary>
-                      <pre>{JSON.stringify(r.message, null, 2)}</pre>
+                      <pre>
+                        <Json text={JSON.stringify(r.message, null, 2)} />
+                      </pre>
                     </details>
                   )}
                 </li>

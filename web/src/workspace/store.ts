@@ -198,8 +198,35 @@ export function removeSource(source: Source) {
     ...(sources.length === 0 && { paused: null, ...looking }),
   });
   // It may be gone already; there is nothing to tell the person either way.
-  if (stream) api("DELETE", `/api/streams/${stream.id}/tails/${source.id}`).catch(() => {});
+  return stream ? api("DELETE", `/api/streams/${stream.id}/tails/${source.id}`).catch(() => {}) : Promise.resolve();
 }
+
+/** Changes what a column watches, keeping its place. If the new one fails, the old one stays. */
+export async function replaceSource(old: Source, spec: SourceSpec): Promise<void> {
+  const same = (["connection", "topic", "from", "offset", "time"] as const).every((k) => spec[k] === old[k]);
+  // The filter is applied here in the browser: no need to subscribe again.
+  if (same && old.status !== "closed") return setFilter(old, spec.filter);
+  const at = state.sources.indexOf(old);
+  const back = () => {
+    const sources = state.sources.slice(0, -1);
+    sources.splice(at, 0, state.sources[state.sources.length - 1]);
+    set({ sources });
+  };
+  // With every slot taken, the old one has to go before the new one can be asked for.
+  const full = state.sources.length >= maxSources;
+  if (full) await removeSource(old);
+  try {
+    await addSource(spec);
+  } catch (error) {
+    // The first error is the one worth showing, so a failure to restore is left to the empty column.
+    if (full) await addSource(specOf(old)).then(back, () => {});
+    throw error;
+  }
+  if (!full) removeSource(old);
+  back();
+}
+
+const specOf = ({ connection, kind, mode, topic, from, offset, time, filter }: SourceSpec): SourceSpec => ({ connection, kind, mode, topic, from, offset, time, filter });
 
 export function setFilter(source: Source, filter: string) {
   source.filter = filter;
@@ -226,7 +253,7 @@ export async function watchAgain() {
   const failed: string[] = [];
   for (const s of specs) {
     try {
-      await addSource({ connection: s.connection, kind: s.kind, mode: s.mode, topic: s.topic, from: s.from, offset: s.offset, time: s.time, filter: s.filter });
+      await addSource(specOf(s));
     } catch (error) {
       failed.push(`${s.topic}: ${(error as Error).message}`);
     }

@@ -69,3 +69,16 @@ p.pad { margin: 0; }
 .mq-actions label.file:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
 a.mq-btn { text-decoration: none; display: inline-flex; align-items: center; }
 .outcome { display: flex; align-items: center; gap: 6px; }
+
+/* JSON payloads. Keys keep the text colour, so the shape reads first. */
+.json-key { color: var(--text); font-weight: 500; }
+.json-string { color: var(--accent-text); }
+.json-number { color: var(--json-number); }
+.json-literal { color: var(--json-literal); }
+.json-punct { color: var(--text-muted); }
+
+/* A source's broker opens its settings; its topic copies. */
+button.mq-node { padding: 0; border: 0; cursor: pointer; }
+button.mq-node:hover { outline: 1px solid var(--text-muted); outline-offset: 2px; }
+.mq-source b button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: copy; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.mq-source b button:hover { text-decoration: underline; }

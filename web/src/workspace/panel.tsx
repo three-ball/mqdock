@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { Icon, kindName } from "../icons";
 import { textOf, type MessageRow } from "./buffer";
+import { Json } from "./json";
 import { bytes, hex, pretty, shown } from "./payload";
 import { clock } from "./sources";
 import type { Source } from "./store";
@@ -49,7 +50,8 @@ export function MessagePanel({ row, source, onClose, onFollow, onCopy }: Props) 
     if (tab === "Headers") return headers.length ? headers.map((h) => `${h.name}: ${h.value.text ?? `${h.value.base64} (base64)`}`).join("\n") : "No headers";
     if (tab === "Hex") return hex(m.value);
     if (tab === "Text") return binary ? new TextDecoder().decode(bytes(m.value).subarray(0, shown)) : m.value.text!.slice(0, shown);
-    return pretty(m.value)?.slice(0, shown) ?? "Not valid JSON";
+    const json = pretty(m.value)?.slice(0, shown);
+    return json === undefined ? "Not valid JSON" : <Json text={json} />;
   };
 
   const arrows = (e: KeyboardEvent) => {

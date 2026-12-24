@@ -3,6 +3,7 @@ import { Glyph, Icon, kindName } from "../icons";
 import type { MessageRow, Row } from "./buffer";
 import { linked } from "./follow";
 import { Lanes } from "./lanes";
+import { copyText } from "../copy";
 import { removeSource, setFilter, type Source } from "./store";
 
 export const clock = (at: number) => {
@@ -11,9 +12,9 @@ export const clock = (at: number) => {
 };
 
 /** The heads of the table's columns, one per source, over the brokers they come from. */
-type Props = { sources: Source[]; rows: Row[]; hops: MessageRow[]; following: boolean; paused: boolean };
+type Props = { sources: Source[]; rows: Row[]; hops: MessageRow[]; following: boolean; paused: boolean; onEdit: (s: Source) => void };
 
-export function Sources({ sources, rows, hops, following, paused }: Props) {
+export function Sources({ sources, rows, hops, following, paused, onEdit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -28,6 +29,11 @@ export function Sources({ sources, rows, hops, following, paused }: Props) {
     return () => clearInterval(t);
   }, []);
   const [filtering, setFiltering] = useState<number | null>(null);
+  const [copied, setCopied] = useState<{ id: number; ok: boolean } | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setCopied(null), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
   const tight = sources.length > 3;
   const column = `((100% - 112px) / ${sources.length})`;
   const rates = sources.map((s) => Math.round(s.recent.filter((t) => t > now - 5000).length / 5));
@@ -50,15 +56,20 @@ export function Sources({ sources, rows, hops, following, paused }: Props) {
         const problem = s.status === "closed" ? "Stopped" : "Disconnected, retrying";
         return (
           <div key={s.id}>
-            <div className={`mq-node ${down ? "down" : ""}`} style={{ left }} data-n={i}>
+            <button type="button" className={`mq-node ${down ? "down" : ""}`} style={{ left }} data-n={i} aria-label={`Edit ${name} ${s.topic}`} title="Edit source" onClick={() => onEdit(s)}>
               <Glyph kind={s.kind} />
-            </div>
+            </button>
             <section className={`mq-source ${tight ? "tight" : ""}`} style={{ left, width: `calc(${column} - 16px)` }} aria-label={`${name} ${s.topic}`} data-n={i}>
               <b title={`${name} ${s.topic}`}>
-                <i>{name}</i> {s.topic}
+                <i>{name}</i>{" "}
+                <button type="button" className="copy" aria-label={`Copy ${s.topic}`} title={`Copy ${s.topic}`} onClick={() => copyText(s.topic).then((ok) => setCopied({ id: s.id, ok }))}>
+                  {s.topic}
+                </button>
               </b>
               <span title={s.error}>
-                {down ? <span className="er">{problem}</span> : `${tight ? "" : `${s.connection}, ${s.mode}, `}${rate} msg/s`}
+                {copied?.id === s.id ? (
+                  <output>{copied.ok ? "Topic copied" : "Could not copy"}</output>
+                ) : down ? <span className="er">{problem}</span> : `${tight ? "" : `${s.connection}, ${s.mode}, `}${rate} msg/s`}
               </span>
               {filtering === s.id ? (
                 <input

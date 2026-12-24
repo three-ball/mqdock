@@ -9,14 +9,14 @@ import { MessagePanel } from "./panel";
 import { pretty } from "./payload";
 import { PublishPanel } from "./publish";
 import { Sources, clock } from "./sources";
-import { buffer, clear, maxSources, select, setDraft, setFollow, toggleOnly, togglePause, useWorkspace, watchAgain } from "./store";
+import { buffer, clear, maxSources, select, setDraft, setFollow, toggleOnly, togglePause, useWorkspace, watchAgain, type Source } from "./store";
 import { Messages } from "./table";
 
 export function Workspace() {
   const { sources, link, paused, follow, only, selected, draft } = useWorkspace();
   const me = useMe();
   const editor = me.data?.role === "editor" || me.data?.role === "admin";
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<Source | boolean>(false); // a source: that one is being changed
   const [show, setShow] = useState<{ seq: number } | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const again = useMutation({ mutationFn: watchAgain });
@@ -204,7 +204,11 @@ export function Workspace() {
           </div>
         ) : (
           <>
-            <Sources sources={sources} rows={held} hops={hops} following={follow !== ""} paused={paused !== null} />
+            <Sources sources={sources} rows={held} hops={hops} following={follow !== ""} paused={paused !== null} onEdit={(s) => {
+              select(null);
+              setDraft({ open: false });
+              setAdding(s);
+            }} />
             {rows.length === 0 ? (
               <div className="mq-empty">
                 <h2>Listening since {clock(Math.min(...sources.map((s) => s.since))).slice(0, 8)}</h2>
@@ -221,7 +225,7 @@ export function Workspace() {
         )}
       </div>
       {adding ? (
-        <AddSource onClose={() => setAdding(false)} />
+        <AddSource key={adding === true ? "new" : adding.id} source={adding === true ? undefined : adding} onClose={() => setAdding(false)} />
       ) : publishing ? (
         <PublishPanel draft={draft} onClose={() => setDraft({ open: false })} />
       ) : (

@@ -3,19 +3,23 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import { Icon } from "../icons";
 import { ReadKey } from "./readkey";
-import { addSource, type SourceSpec, type Start } from "./store";
+import { addSource, replaceSource, type Source, type SourceSpec, type Start } from "./store";
 
 type Connection = { name: string; kind: "mqtt" | "kafka" | "redis"; mode: string };
 
-export function AddSource({ onClose }: { onClose: () => void }) {
+// A datetime-local input takes the time of this machine, without a zone.
+const local = (iso: string) => new Date(Date.parse(iso) - new Date(iso).getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+
+/** With a source, changes it; without one, adds one. */
+export function AddSource({ source, onClose }: { source?: Source; onClose: () => void }) {
   const connections = useQuery({
     queryKey: ["connections"],
     queryFn: async () => (await api<{ connections: Connection[] }>("GET", "/api/connections")).connections,
   });
-  const [chosen, setChosen] = useState("");
-  const [from, setFrom] = useState<Start>("latest");
+  const [chosen, setChosen] = useState(source?.connection ?? "");
+  const [from, setFrom] = useState<Start>(source?.from ?? "latest");
   const [keys, setKeys] = useState(false); // Redis: read a key in place of watching a channel
-  const add = useMutation({ mutationFn: (spec: SourceSpec) => addSource(spec), onSuccess: onClose });
+  const add = useMutation({ mutationFn: (spec: SourceSpec) => (source ? replaceSource(source, spec) : addSource(spec)), onSuccess: onClose });
   const connection = connections.data?.find((c) => c.name === chosen) ?? connections.data?.[0];
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -36,9 +40,9 @@ export function AddSource({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <aside className="mq-panel" aria-label="Add source" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <aside className="mq-panel" aria-label={source ? "Edit source" : "Add source"} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <header>
-        <h2>Add source</h2>
+        <h2>{source ? "Edit source" : "Add source"}</h2>
         <button type="button" className="mq-btn mq-btn--icon" aria-label="Close" title="Close" onClick={onClose}>
           <Icon name="x" />
         </button>
@@ -59,7 +63,7 @@ export function AddSource({ onClose }: { onClose: () => void }) {
               ))}
             </select>
           </label>
-          {connection.kind === "redis" && (
+          {connection.kind === "redis" && !source && (
             <div role="tablist" aria-label="Redis source">
               {[false, true].map((k) => (
                 <button key={String(k)} type="button" role="tab" aria-selected={keys === k} onClick={() => setKeys(k)}>
@@ -71,20 +75,20 @@ export function AddSource({ onClose }: { onClose: () => void }) {
           {connection.kind === "redis" && keys ? null : connection.kind === "redis" ? (
             <label>
               Channel or pattern
-              <input key="redis" className="mq-input" name="topic" required spellCheck={false} placeholder="device:alerts" />
+              <input key="redis" className="mq-input" name="topic" defaultValue={source?.topic} required spellCheck={false} placeholder="device:alerts" />
               <small>A * subscribes to every matching channel</small>
             </label>
           ) : connection.kind === "mqtt" ? (
             <label>
               Topic filter
-              <input key="mqtt" className="mq-input" name="topic" required spellCheck={false} placeholder="test/device/+/state" />
+              <input key="mqtt" className="mq-input" name="topic" defaultValue={source?.topic} required spellCheck={false} placeholder="test/device/+/state" />
               <small>+ matches one level, # matches the rest</small>
             </label>
           ) : (
             <>
               <label>
                 Topic
-                <input key="kafka" className="mq-input" name="topic" required spellCheck={false} placeholder="device.state" />
+                <input key="kafka" className="mq-input" name="topic" defaultValue={source?.topic} required spellCheck={false} placeholder="device.state" />
               </label>
               <label>
                 Start from
@@ -98,13 +102,13 @@ export function AddSource({ onClose }: { onClose: () => void }) {
               {from === "offset" && (
                 <label>
                   Offset
-                  <input className="mq-input" name="offset" type="number" min="0" step="1" required />
+                  <input className="mq-input" name="offset" type="number" min="0" step="1" defaultValue={source?.offset} required />
                 </label>
               )}
               {from === "time" && (
                 <label>
                   Timestamp
-                  <input className="mq-input" name="time" type="datetime-local" step="1" required />
+                  <input className="mq-input" name="time" type="datetime-local" step="1" defaultValue={source?.time && local(source.time)} required />
                 </label>
               )}
               <small className="hint">Reads without a consumer group and never commits offsets.</small>
@@ -114,16 +118,17 @@ export function AddSource({ onClose }: { onClose: () => void }) {
             <>
               <label>
                 Only show messages containing
-                <input className="mq-input" name="filter" placeholder="Optional" spellCheck={false} />
+                <input className="mq-input" name="filter" defaultValue={source?.filter} placeholder="Optional" spellCheck={false} />
               </label>
               {add.isError && (
                 <p className="er" role="alert">
                   {add.error.message}
                 </p>
               )}
+              {source && <small className="hint">Changing what is watched clears the messages of this column.</small>}
               <div className="mq-actions" style={{ margin: 0 }}>
                 <button className="mq-btn mq-btn--primary" disabled={add.isPending}>
-                  {add.isPending ? "Connecting" : "Add source"}
+                  {add.isPending ? "Connecting" : source ? "Save source" : "Add source"}
                 </button>
               </div>
             </>
