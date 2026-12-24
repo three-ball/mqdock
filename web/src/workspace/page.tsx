@@ -1,16 +1,18 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { useMe } from "../session";
 import { AddSource } from "./addsource";
 import { contains, type MessageRow, type Row } from "./buffer";
+import { flowFromPath } from "./flowdraft";
 import { byPath, isMessage, summary, trace } from "./follow";
 import { MessagePanel } from "./panel";
 import { pretty } from "./payload";
 import { PublishPanel } from "./publish";
 import { Sources, clock } from "./sources";
 import { ViewsPanel, viewsQuery } from "./views";
-import { buffer, clear, maxSources, select, setDraft, setFollow, toggleOnly, togglePause, useWorkspace, watchAgain, orderSources, lastSources, type Source } from "./store";
+import { buffer, clear, maxSources, select, setDraft, setFollow, toggleOnly, togglePause, useWorkspace, watchAgain, orderSources, lastSources, setFlowDraft, type Source } from "./store";
 import { Messages } from "./table";
 
 export function Workspace() {
@@ -23,6 +25,8 @@ export function Workspace() {
   const again = useMutation({ mutationFn: () => watchAgain() });
   const restore = useMutation({ mutationFn: watchAgain });
   const views = useQuery(viewsQuery);
+  const navigate = useNavigate();
+  const [refused, setRefused] = useState("");
   useEffect(() => {
     document.title = "Workspace, mqdock";
   }, []);
@@ -127,6 +131,12 @@ export function Workspace() {
     setDraft({ open: false });
     setAdding("views");
   };
+  const makeFlow = () => {
+    const made = flowFromPath(hops, sources, follow);
+    if ("error" in made) return setRefused(made.error);
+    setFlowDraft(made.yaml);
+    navigate({ to: "/flows/$id", params: { id: "draft" } });
+  };
   const last = sources.length === 0 ? lastSources() : [];
 
   return (
@@ -145,7 +155,10 @@ export function Workspace() {
                 placeholder="Follow a key, id or any value in the payload"
                 spellCheck={false}
                 value={follow}
-                onChange={(e) => setFollow(e.target.value)}
+                onChange={(e) => {
+                  setRefused("");
+                  setFollow(e.target.value);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && hops.length) setShow({ seq: hops[0].seq });
                   if (e.key === "Escape") {
@@ -172,6 +185,11 @@ export function Workspace() {
             >
               Sort by path
             </button>
+            {editor && (
+              <button type="button" className="mq-btn" disabled={hops.length < 2} title="A flow that publishes the first message again and expects the rest" onClick={makeFlow}>
+                Make flow
+              </button>
+            )}
             <button type="button" className="mq-btn" onClick={togglePause} title="The buffer keeps receiving while paused">
               <Icon name={paused === null ? "pa" : "pl"} />
               {paused === null ? "Pause" : `Resume (${waiting.toLocaleString("en-US")} waiting)`}
@@ -213,6 +231,11 @@ export function Workspace() {
                 </button>
               </>
             )}
+          </p>
+        )}
+        {refused && (
+          <p className="link er" role="alert">
+            {refused}
           </p>
         )}
         {(again.error ?? restore.error) && (

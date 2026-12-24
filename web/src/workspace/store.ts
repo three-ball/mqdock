@@ -37,6 +37,7 @@ type State = {
   only: boolean; // hide the rows that do not contain the followed value
   selected: MessageRow | null; // kept here, so it stays readable after the buffer drops it
   draft: Draft;
+  flow: string | null; // a flow made from a followed path, for the Flows screen
 };
 
 export type Draft = {
@@ -59,7 +60,7 @@ export const maxSources = 8;
 const rateWindow = 5000;
 
 export const buffer = new Buffer();
-let state: State = { sources: [], link: "ok", paused: null, version: 0, ...looking, draft: emptyDraft };
+let state: State = { sources: [], link: "ok", paused: null, version: 0, ...looking, draft: emptyDraft, flow: null };
 let stream: { id: string; events: EventSource } | null = null;
 let opening: Promise<string> | null = null;
 // Events can arrive before the answer that says which source they belong to.
@@ -255,6 +256,7 @@ export function clear() {
 }
 
 export const setFollow = (follow: string) => set({ follow, selected: null, ...(!follow && { only: false }) });
+export const setFlowDraft = (flow: string) => set({ flow });
 export const toggleOnly = () => set({ only: !state.only });
 export const select = (selected: MessageRow | null) => set({ selected });
 export const setDraft = (change: Partial<Draft>) => set({ draft: { ...state.draft, ...change } });
@@ -307,7 +309,7 @@ function forget() {
 /** Forgets everything, for a change of who is signed in. */
 export function reset() {
   forget();
-  set({ sources: [], link: "ok", paused: null, ...looking, draft: emptyDraft });
+  set({ sources: [], link: "ok", paused: null, ...looking, draft: emptyDraft, flow: null });
 }
 
 // Closing or reloading the tab. A browser may cut the event stream before this runs, and then

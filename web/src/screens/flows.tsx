@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { useMe } from "../session";
 import { Empty, Page } from "../shell";
 import { Json } from "../workspace/json";
+import { useWorkspace } from "../workspace/store";
 import type { Connection } from "./connform";
 import { FlowDiagram } from "./flowdiagram";
 import { median, path, type FlowStep, type RunStep, type RunSummary } from "./runview";
@@ -106,8 +107,10 @@ export function Flows() {
 
 export function FlowPage() {
   const { id } = useParams({ strict: false }) as { id: string };
-  const flow = useQuery({ queryKey: ["flows", id], queryFn: () => api<Flow>("GET", `/api/flows/${encodeURIComponent(id)}`), enabled: id !== "new" });
+  const flow = useQuery({ queryKey: ["flows", id], queryFn: () => api<Flow>("GET", `/api/flows/${encodeURIComponent(id)}`), enabled: id !== "new" && id !== "draft" });
+  const made = useWorkspace().flow;
   if (id === "new") return <FlowDetail key="new" />;
+  if (id === "draft") return <FlowDetail key="draft" draft={made ?? undefined} />; // from a followed path
   if (flow.isError)
     return (
       <Page title="Flow">
@@ -128,12 +131,12 @@ function describe(s: FlowStep) {
   return [s.kind === "publish" ? "Publish" : s.key ? "Expect a key" : "Expect a message", `${s.conn}, ${s.topic}${within}`];
 }
 
-function FlowDetail({ flow }: { flow?: Flow }) {
+function FlowDetail({ flow, draft }: { flow?: Flow; draft?: string }) {
   const editor = useEditor();
   const client = useQueryClient();
   const navigate = useNavigate();
   const [tab, setTab] = useState(flow ? "Steps" : "YAML");
-  const [yaml, setYaml] = useState(flow?.yaml ?? skeleton);
+  const [yaml, setYaml] = useState(flow?.yaml ?? draft ?? skeleton);
   const [picked, setPicked] = useState<string | null>(null);
   const runID = picked ?? flow?.runs[0]?.id;
   const run = useQuery({
