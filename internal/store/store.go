@@ -89,6 +89,12 @@ var migrations = []string{
 		filter     TEXT NOT NULL,
 		UNIQUE (connection, topic)
 	)`,
+	// A workspace the team saved: its sources in column order, as JSON.
+	`CREATE TABLE views (
+		id      INTEGER PRIMARY KEY AUTOINCREMENT,
+		name    TEXT NOT NULL COLLATE NOCASE UNIQUE,
+		sources TEXT NOT NULL
+	)`,
 }
 
 // Open opens dir/mqdock.db, creating both, readable by the owner only.

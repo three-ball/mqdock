@@ -176,7 +176,7 @@ func TestLimitsAndEnd(t *testing.T) {
 			t.Fatal("a failed subscribe kept a slot:", err)
 		}
 		f.err = nil
-		for i := range maxTails {
+		for i := range MaxTails {
 			if err := add([]*Stream{a, b}[i%2]); err != nil {
 				t.Fatal(err)
 			}
@@ -190,8 +190,8 @@ func TestLimitsAndEnd(t *testing.T) {
 
 		m.CloseSession("b")
 		synctest.Wait()
-		left := (maxTails+1)/2 - 1                                                                      // of a
-		if _, err := m.Stream(b.ID, 1); err == nil || m.tails[1] != left || f.shut != 2+maxTails-left { // 1 failed, 1 removed, the rest of b
+		left := (MaxTails+1)/2 - 1                                                                      // of a
+		if _, err := m.Stream(b.ID, 1); err == nil || m.tails[1] != left || f.shut != 2+MaxTails-left { // 1 failed, 1 removed, the rest of b
 			t.Errorf("after sign-out: %v %d %d", err, m.tails[1], f.shut)
 		}
 		r, _ := a.Attach(0)
@@ -213,7 +213,7 @@ func TestLimitsAndEnd(t *testing.T) {
 			t.Error(err)
 		}
 		synctest.Wait()
-		if len(m.tails) != 0 || f.shut != 2+maxTails {
+		if len(m.tails) != 0 || f.shut != 2+MaxTails {
 			t.Errorf("after CloseUser: %v %d", m.tails, f.shut)
 		}
 

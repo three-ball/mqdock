@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { useMe } from "../session";
@@ -9,17 +9,20 @@ import { MessagePanel } from "./panel";
 import { pretty } from "./payload";
 import { PublishPanel } from "./publish";
 import { Sources, clock } from "./sources";
-import { buffer, clear, maxSources, select, setDraft, setFollow, toggleOnly, togglePause, useWorkspace, watchAgain, orderSources, type Source } from "./store";
+import { ViewsPanel, viewsQuery } from "./views";
+import { buffer, clear, maxSources, select, setDraft, setFollow, toggleOnly, togglePause, useWorkspace, watchAgain, orderSources, lastSources, type Source } from "./store";
 import { Messages } from "./table";
 
 export function Workspace() {
   const { sources, link, paused, follow, only, selected, draft } = useWorkspace();
   const me = useMe();
   const editor = me.data?.role === "editor" || me.data?.role === "admin";
-  const [adding, setAdding] = useState<Source | boolean>(false); // a source: that one is being changed
+  const [adding, setAdding] = useState<Source | boolean | "views">(false); // a source: that one is being changed
   const [show, setShow] = useState<{ seq: number } | null>(null);
   const search = useRef<HTMLInputElement>(null);
-  const again = useMutation({ mutationFn: watchAgain });
+  const again = useMutation({ mutationFn: () => watchAgain() });
+  const restore = useMutation({ mutationFn: watchAgain });
+  const views = useQuery(viewsQuery);
   useEffect(() => {
     document.title = "Workspace, mqdock";
   }, []);
@@ -119,6 +122,13 @@ export function Workspace() {
     </button>
   );
 
+  const openViews = () => {
+    select(null);
+    setDraft({ open: false });
+    setAdding("views");
+  };
+  const last = sources.length === 0 ? lastSources() : [];
+
   return (
     <main className="mq-sheet">
       <header className="mq-top">
@@ -183,6 +193,11 @@ export function Workspace() {
             Publish
           </button>
         )}
+        {sources.length > 0 && (
+          <button type="button" className="mq-btn" aria-expanded={adding === "views"} onClick={openViews}>
+            Views
+          </button>
+        )}
         {addButton}
       </header>
       <div className="main" style={adding || publishing || current ? undefined : { gridColumn: "1 / -1" }}>
@@ -200,9 +215,9 @@ export function Workspace() {
             )}
           </p>
         )}
-        {again.isError && (
+        {(again.error ?? restore.error) && (
           <p className="link er" role="alert">
-            {again.error.message}
+            {(again.error ?? restore.error)!.message}
           </p>
         )}
         {sources.length === 0 ? (
@@ -211,7 +226,19 @@ export function Workspace() {
             <p>
               Add an MQTT topic, a Kafka topic or a Redis channel. Messages from every source land in one list, ordered by the time mqdock received them, so you can follow one message from broker to broker.
             </p>
-            <div className="mq-actions">{addButton}</div>
+            <div className="mq-actions">
+              {addButton}
+              {last.length > 0 && (
+                <button type="button" className="mq-btn" disabled={restore.isPending} title={last.map((s) => s.topic).join(", ")} onClick={() => restore.mutate(last)}>
+                  {last.length === 1 ? "Watch the last source again" : `Watch the last ${last.length} sources again`}
+                </button>
+              )}
+              {!!views.data?.length && (
+                <button type="button" className="mq-btn" onClick={openViews}>
+                  Open a saved view
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <>
@@ -226,7 +253,9 @@ export function Workspace() {
                 <p>
                   {held.length > 0
                     ? "No message matches the filters."
-                    : "No messages yet. Check that something is sending to these topics. Kafka sources started from latest do not show older messages."}
+                    : sources.some((s) => s.filter)
+                      ? "Nothing that matches the filters has arrived yet."
+                      : "No messages yet. Check that something is sending to these topics. Kafka sources started from latest do not show older messages."}
                 </p>
               </div>
             ) : (
@@ -235,7 +264,9 @@ export function Workspace() {
           </>
         )}
       </div>
-      {adding ? (
+      {adding === "views" ? (
+        <ViewsPanel sources={sources} onClose={() => setAdding(false)} />
+      ) : adding ? (
         <AddSource key={adding === true ? "new" : adding.id} source={adding === true ? undefined : adding} onClose={() => setAdding(false)} />
       ) : publishing ? (
         <PublishPanel draft={draft} onClose={() => setDraft({ open: false })} />

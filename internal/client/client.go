@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	maxTails   = 8  // per user, over all tabs
+	MaxTails   = 8  // per user, over all tabs
 	maxStreams = 10 // per user
 	maxEvents  = 5000
 	maxBytes   = 32 << 20 // of one stream's buffer; 5,000 large payloads would not fit in memory
@@ -29,7 +29,7 @@ const (
 
 var (
 	ErrNotFound       = errors.New("no such stream or tail")
-	ErrTooManyTails   = fmt.Errorf("you already watch %d sources, the most allowed: close one", maxTails)
+	ErrTooManyTails   = fmt.Errorf("you already watch %d sources, the most allowed: close one", MaxTails)
 	ErrTooManyStreams = errors.New("too many open tabs")
 	// ErrReplaced ends a reader when another one takes over its stream.
 	ErrReplaced = errors.New("the stream was opened elsewhere")
@@ -219,7 +219,7 @@ func (s *Stream) AddTail(ctx context.Context, u *policy.User, conn *config.Conne
 		s.m.mu.Unlock()
 		return 0, ErrNotFound
 	}
-	if s.m.tails[s.owner.UserID] >= maxTails {
+	if s.m.tails[s.owner.UserID] >= MaxTails {
 		s.m.mu.Unlock()
 		return 0, ErrTooManyTails
 	}

@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/eclipse/paho.golang/autopaho"
+	"github.com/eclipse/paho.golang/packets"
 	"github.com/eclipse/paho.golang/paho"
 	v3 "github.com/eclipse/paho.mqtt.golang"
 
@@ -282,8 +284,17 @@ func (d *MQTT) open5(ctx context.Context, id string, sub *subscription) (mqttCli
 	}
 	var subscribed atomic.Bool
 	cfg := autopaho.ClientConfig{
-		ServerUrls:                    []*url.URL{d.url},
-		TlsCfg:                        d.tls,
+		ServerUrls: []*url.URL{d.url},
+		TlsCfg:     d.tls,
+		AttemptConnection: func(ctx context.Context, _ autopaho.ClientConfig, u *url.URL) (net.Conn, error) {
+			ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+			defer cancel()
+			conn, err := dialMQTT(ctx, environmentProxy(), u, d.tls)
+			if err != nil {
+				return nil, err
+			}
+			return packets.NewThreadSafeConn(conn), nil
+		},
 		KeepAlive:                     uint16(keepAlive / time.Second),
 		CleanStartOnInitialConnection: true,
 		ConnectUsername:               d.conn.Username,
@@ -402,6 +413,11 @@ func (d *MQTT) open3(ctx context.Context, id string, sub *subscription) (mqttCli
 		SetTLSConfig(d.tls).
 		SetKeepAlive(keepAlive).
 		SetConnectTimeout(connectTimeout).
+		SetCustomOpenConnectionFn(func(_ *url.URL, _ v3.ClientOptions) (net.Conn, error) {
+			ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+			defer cancel()
+			return dialMQTT(ctx, environmentProxy(), d.url, d.tls)
+		}).
 		SetAutoReconnect(true).
 		SetMaxReconnectInterval(retryEvery)
 	first := make(chan error, 1)

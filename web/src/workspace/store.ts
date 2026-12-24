@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { api, ApiError } from "../api";
 import { queryClient } from "../session";
-import { Buffer, type Message, type MessageRow } from "./buffer";
+import { Buffer, contains, type Message, type MessageRow } from "./buffer";
 import type { Header } from "./publishing";
 
 export type Start = "latest" | "earliest" | "offset" | "time";
@@ -100,6 +100,8 @@ function onMessage(e: { tail: number; size: number; truncated?: boolean; message
     const now = Date.now();
     s.recent.push(now);
     while (s.recent[0] < now - rateWindow) s.recent.shift();
+    // Not kept at all, so that a busy topic cannot push the matching messages out.
+    if (s.filter && !contains(e.message, s.filter)) return soon();
     buffer.add({ kind: "message", source: s.id, at: Date.parse(e.message.received_at), message: e.message, size: e.size, truncated: !!e.truncated });
     soon();
   });
@@ -131,12 +133,13 @@ function onState(e: { tail: number; status: string; error?: string; at: string }
 
 // Gives up the stream and tells the server, which frees the source slots at once and not
 // after the grace time. keepalive lets the request outlive a page that is going away.
-function drop() {
-  if (!stream) return;
+function drop(): Promise<unknown> {
+  if (!stream) return Promise.resolve();
+  const { id } = stream;
   stream.events.close();
-  // It may be gone already; there is nothing to tell the person either way.
-  fetch(`/api/streams/${stream.id}`, { method: "DELETE", keepalive: true, headers: { "X-MQDOCK-CSRF": "1" } }).catch(() => {});
   stream = null;
+  // It may be gone already; there is nothing to tell the person either way.
+  return fetch(`/api/streams/${id}`, { method: "DELETE", keepalive: true, headers: { "X-MQDOCK-CSRF": "1" } }).catch(() => {});
 }
 
 function lost() {
@@ -256,11 +259,32 @@ export const toggleOnly = () => set({ only: !state.only });
 export const select = (selected: MessageRow | null) => set({ selected });
 export const setDraft = (change: Partial<Draft>) => set({ draft: { ...state.draft, ...change } });
 
-/** Watches the same sources again on a new stream, after the old one was lost. */
-export async function watchAgain() {
-  const specs = state.sources;
-  forget();
+// What was watched when the page closed, per user, for the browser only.
+const lastKey = () => `mqdock.last-sources.${queryClient.getQueryData<{ id: number }>(["me"])?.id}`;
+
+export function lastSources(): SourceSpec[] {
+  try {
+    const specs: unknown = JSON.parse(localStorage.getItem(lastKey()) ?? "[]");
+    return Array.isArray(specs) ? specs.slice(0, maxSources) : [];
+  } catch {
+    return []; // storage is off, or holds something else
+  }
+}
+
+function remember() {
+  if (!state.sources.length) return;
+  try {
+    localStorage.setItem(lastKey(), JSON.stringify(state.sources.map(specOf)));
+  } catch {
+    // Storage is off or full: there is just nothing to offer next time.
+  }
+}
+
+/** Watches the sources again on a new stream: the ones on screen after it was lost, or remembered ones. */
+export async function watchAgain(specs: SourceSpec[] = state.sources) {
+  const gone = forget();
   set({ sources: [], link: "ok", selected: null });
+  await gone; // the old slots must be free before all are asked for again
   const failed: string[] = [];
   for (const s of specs) {
     try {
@@ -273,10 +297,11 @@ export async function watchAgain() {
 }
 
 function forget() {
-  drop();
+  const gone = drop();
   early = [];
   removed.clear(); // tail numbers start again on a new stream
   buffer.clear();
+  return gone;
 }
 
 /** Forgets everything, for a change of who is signed in. */
@@ -288,5 +313,6 @@ export function reset() {
 // Closing or reloading the tab. A browser may cut the event stream before this runs, and then
 // lost() has already told the server.
 addEventListener("pagehide", () => {
+  remember();
   if (stream) lost();
 });

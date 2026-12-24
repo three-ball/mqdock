@@ -74,6 +74,7 @@ The image is the one the quick start built. `serve` reads `connections.yaml` fro
 | `MQDOCK_CONFIG` | Path of `connections.yaml` |
 | `MQDOCK_VAR_*` | `{{env.NAME}}` in a template or a flow reads `MQDOCK_VAR_NAME`, and nothing else. Every editor can read these, so put no secret in them |
 | `MQDOCK_RUN_RETENTION` | How long the history of flow runs is kept (default `30d`) |
+| `ALL_PROXY`, `NO_PROXY` | A `socks5://` or `http://` proxy for MQTT connections, and the hosts that skip it. `HTTP_PROXY` and `HTTPS_PROXY` do not apply |
 | `MQDOCK_MASTER_KEY_FILE` | Key that encrypts connections saved in the UI (below) |
 | `MQDOCK_CONNECTION_HOST_ALLOWLIST` | Where saved connections may point: host names, globs or CIDR blocks, separated by commas. Empty allows any |
 | `MQDOCK_ADMIN_USER`, `MQDOCK_ADMIN_PASSWORD_FILE` | Create the first admin at start, on an empty database |

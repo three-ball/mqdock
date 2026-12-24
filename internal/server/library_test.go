@@ -201,3 +201,49 @@ func TestSavedSources(t *testing.T) {
 		t.Error("deleted twice:", w.Code)
 	}
 }
+
+func TestSavedViews(t *testing.T) {
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	e := newEnv(t, func(o *Options) { o.Connections, o.DB, o.Audit = testConnections(t), db, audit.New(db) })
+	viewer, editor := e.login("viewer"), e.login("editor")
+
+	body := `{"name":"Path","sources":[{"connection":"emqx","topic":"test/b"},{"connection":"emqx","topic":"test/a","filter":"x"}]}`
+	if w := e.request(viewer, "POST", "/api/views", body); w.Code != 403 {
+		t.Error("a viewer saved a view:", w.Code)
+	}
+	nine := strings.Repeat(`{"connection":"emqx","topic":"t"},`, 9)
+	for bad, want := range map[string]int{
+		`{"name":" ","sources":[{"connection":"emqx","topic":"t"}]}`:     400,
+		`{"name":"v","sources":[]}`:                                      400,
+		`{"name":"v","sources":[` + strings.TrimSuffix(nine, ",") + `]}`: 400,
+		`{"name":"v","sources":[{"connection":"nope","topic":"t"}]}`:     404,
+	} {
+		if w := e.request(editor, "POST", "/api/views", bad); w.Code != want {
+			t.Error(bad, w.Code)
+		}
+	}
+	// The same name, in any case, replaces the view.
+	for _, b := range []string{body, strings.Replace(body, `"Path"`, `"path"`, 1)} {
+		if w := e.request(editor, "POST", "/api/views", b); w.Code != 200 {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	list := func() []savedView {
+		return decode[map[string][]savedView](t, e.request(viewer, "GET", "/api/views", ""))["views"]
+	}
+	got := list()
+	if len(got) != 1 || got[0].Name != "path" || len(got[0].Sources) != 2 || got[0].Sources[0].Topic != "test/b" {
+		t.Fatalf("%+v", got)
+	}
+	path := fmt.Sprintf("/api/views/%d", got[0].ID)
+	if w := e.request(viewer, "DELETE", path, ""); w.Code != 403 {
+		t.Error("a viewer deleted a view:", w.Code)
+	}
+	if w := e.request(editor, "DELETE", path, ""); w.Code != 204 || len(list()) != 0 {
+		t.Error(w.Code, list())
+	}
+}

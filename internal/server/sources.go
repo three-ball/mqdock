@@ -61,13 +61,17 @@ func (s *Server) listSources(w http.ResponseWriter, r *http.Request, sess sessio
 	writeJSON(w, http.StatusOK, map[string]any{"sources": out})
 }
 
+func (v savedSource) valid() bool {
+	return v.Topic != "" && len(v.Topic) <= maxTopic && len(v.Filter) <= maxTopic && (v.From == "" || v.From == "latest" || v.From == "earliest")
+}
+
 // saveSource adds one, or updates the start and filter of the same topic on the same connection.
 func (s *Server) saveSource(w http.ResponseWriter, r *http.Request, sess session) {
 	var in savedSource
 	if !readJSON(w, r, 8<<10, &in) {
 		return
 	}
-	if in.Topic == "" || len(in.Topic) > maxTopic || len(in.Filter) > maxTopic || (in.From != "" && in.From != "latest" && in.From != "earliest") {
+	if !in.valid() {
 		writeError(w, http.StatusBadRequest, "give a topic, and from latest or earliest")
 		return
 	}

@@ -79,7 +79,7 @@ export function AddSource({ source, onClose }: { source?: Source; onClose: () =>
         </p>
       )}
       {connections.data?.length === 0 && <p className="hint">There is no connection you can read. An admin adds them in connections.yaml.</p>}
-      {!!saved.data?.length && (
+      {!source && !!saved.data?.length && (
         <section className="mq-saved" aria-label="Saved sources">
           <h3>Saved</h3>
           <ul>
@@ -171,8 +171,9 @@ export function AddSource({ source, onClose }: { source?: Source; onClose: () =>
           {!(connection.kind === "redis" && keys) && (
             <>
               <label>
-                Only show messages containing
+                Only keep messages containing
                 <input className="mq-input" name="filter" defaultValue={source?.filter} placeholder="Optional" spellCheck={false} />
+                <small>Others are not kept, so they cannot push the matching ones out</small>
               </label>
               {editor && (
                 <label className="c">

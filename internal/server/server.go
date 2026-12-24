@@ -126,6 +126,7 @@ func New(o Options) *Server {
 	}
 	if s.db != nil {
 		s.sourceRoutes()
+		s.viewRoutes()
 	}
 	s.handle("POST /api/streams", policy.Viewer, s.newStream)
 	s.handle("DELETE /api/streams/{id}", policy.Viewer, s.closeStream)
