@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -29,3 +30,24 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
+
+  # Publishes ghcr.io/<owner>/<repo>, tagged with the branch or git tag and the commit.
+  image:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # mqdock reads its version from the git history
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          name="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker build -t "$name:$GITHUB_REF_NAME" -t "$name:sha-${GITHUB_SHA::7}" .
+          docker push "$name:$GITHUB_REF_NAME"
+          docker push "$name:sha-${GITHUB_SHA::7}"
