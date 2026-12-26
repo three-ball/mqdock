@@ -5,8 +5,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/three-ball/mqdock/internal/store"
 )
 
 // Entry of the log. Detail never holds a payload or a secret.
@@ -33,7 +36,7 @@ func (l *Log) Append(ctx context.Context, e Entry) error {
 		return err
 	}
 	_, err = l.db.ExecContext(ctx, `INSERT INTO audit_log (at, user_id, username, action, target, detail)
-		VALUES (?, NULLIF(?, 0), ?, ?, ?, ?)`, time.Now().UnixMilli(), e.UserID, e.Username, e.Action, e.Target, string(detail))
+		VALUES ($1, NULLIF($2, 0), $3, $4, $5, $6)`, time.Now().UnixMilli(), e.UserID, store.Text(e.Username), e.Action, store.Text(e.Target), string(detail))
 	return err
 }
 
@@ -47,24 +50,25 @@ type Filter struct {
 
 // List returns entries, newest first.
 func (l *Log) List(ctx context.Context, f Filter) ([]Entry, error) {
-	where, args := []string{"1"}, []any{}
-	add := func(condition string, v any) {
-		where, args = append(where, condition), append(args, v)
+	where, args := []string{"TRUE"}, []any{}
+	add := func(condition string, v any) { // the condition ends where the number of its parameter goes
+		args = append(args, v)
+		where = append(where, condition+strconv.Itoa(len(args)))
 	}
 	if f.Username != "" {
-		add("username = ? COLLATE NOCASE", f.Username)
+		add("username COLLATE NOCASE = $", f.Username)
 	}
 	if f.Action != "" {
-		add("action = ?", f.Action)
+		add("action = $", f.Action)
 	}
 	if !f.Since.IsZero() {
-		add("at >= ?", f.Since.UnixMilli())
+		add("at >= $", f.Since.UnixMilli())
 	}
 	if !f.Until.IsZero() {
-		add("at < ?", f.Until.UnixMilli())
+		add("at < $", f.Until.UnixMilli())
 	}
 	if f.Before > 0 {
-		add("id < ?", f.Before)
+		add("id < $", f.Before)
 	}
 	limit := f.Limit
 	if limit <= 0 {
@@ -73,7 +77,7 @@ func (l *Log) List(ctx context.Context, f Filter) ([]Entry, error) {
 	args = append(args, min(limit, 500))
 	// The conditions are the constants above; every value goes in as a parameter.
 	rows, err := l.db.QueryContext(ctx, `SELECT id, at, COALESCE(user_id, 0), username, action, target, detail
-		FROM audit_log WHERE `+strings.Join(where, " AND ")+` ORDER BY id DESC LIMIT ?`, args...)
+		FROM audit_log WHERE `+strings.Join(where, " AND ")+` ORDER BY id DESC LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
 		return nil, err
 	}

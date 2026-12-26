@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/three-ball/mqdock/internal/flow"
+	"github.com/three-ball/mqdock/internal/store"
 	"github.com/three-ball/mqdock/internal/wire"
 )
 
@@ -90,7 +91,7 @@ func New(db *sql.DB, keep time.Duration, log *slog.Logger) (*Runner, error) {
 }
 
 func (r *Runner) prune() {
-	if _, err := r.db.Exec(`DELETE FROM runs WHERE started_at < ? AND status != 'running'`, time.Now().Add(-r.keep).UnixMilli()); err != nil {
+	if _, err := r.db.Exec(`DELETE FROM runs WHERE started_at < $1 AND status != 'running'`, time.Now().Add(-r.keep).UnixMilli()); err != nil {
 		r.log.Error("deleting old runs", "error", err)
 	}
 }
@@ -129,13 +130,13 @@ func (r *Runner) record(ctx context.Context, q Request) error {
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO runs (id, flow_id, user_id, username, status, started_at) VALUES (?, ?, ?, ?, 'running', ?)`,
+	_, err = tx.ExecContext(ctx, `INSERT INTO runs (id, flow_id, user_id, username, status, started_at) VALUES ($1, $2, $3, $4, 'running', $5)`,
 		q.Run.ID, q.FlowID, q.UserID, q.Username, time.Now().UnixMilli())
 	if err != nil {
 		return err
 	}
 	for i, s := range q.Run.Steps {
-		_, err = tx.ExecContext(ctx, `INSERT INTO run_steps (run_id, n, step_id, kind, conn, status) VALUES (?, ?, ?, ?, ?, 'pending')`,
+		_, err = tx.ExecContext(ctx, `INSERT INTO run_steps (run_id, n, step_id, kind, conn, status) VALUES ($1, $2, $3, $4, $5, 'pending')`,
 			q.Run.ID, i, s.ID, q.Kinds[i], q.Conns[i])
 		if err != nil {
 			return err
@@ -156,8 +157,8 @@ func (r *Runner) save(runID string, n int, s flow.StepResult, kind string) {
 			message = string(data)
 		}
 	}
-	_, err := r.db.Exec(`UPDATE run_steps SET status = ?, latency_us = ?, error = ?, message = ? WHERE run_id = ? AND n = ?`,
-		s.Status, s.Latency.Microseconds(), s.Error, message, runID, n)
+	_, err := r.db.Exec(`UPDATE run_steps SET status = $1, latency_us = $2, error = $3, message = $4 WHERE run_id = $5 AND n = $6`,
+		s.Status, s.Latency.Microseconds(), store.Text(s.Error), message, runID, n)
 	if err != nil {
 		r.log.Error("saving a step", "run", runID, "error", err)
 	}
@@ -181,7 +182,7 @@ func (r *Runner) execute(ctx context.Context, q Request) {
 	case context.Cause(ctx) != nil:
 		status = "cancelled"
 	}
-	_, err := r.db.Exec(`UPDATE runs SET status = ?, duration_ms = ? WHERE id = ?`, status, result.Duration.Milliseconds(), q.Run.ID)
+	_, err := r.db.Exec(`UPDATE runs SET status = $1, duration_ms = $2 WHERE id = $3`, status, result.Duration.Milliseconds(), q.Run.ID)
 	if err != nil {
 		r.log.Error("saving a run", "run", q.Run.ID, "error", err)
 	}
@@ -276,7 +277,7 @@ func scan(row interface{ Scan(...any) error }) (s Summary, err error) {
 
 // Recent returns the newest runs, at most limit of one flow.
 func (r *Runner) Recent(ctx context.Context, flowID int64, limit int) ([]Summary, error) {
-	rows, err := r.db.QueryContext(ctx, columns+` WHERE flow_id = ? ORDER BY started_at DESC LIMIT ?`, flowID, limit)
+	rows, err := r.db.QueryContext(ctx, columns+` WHERE flow_id = $1 ORDER BY started_at DESC LIMIT $2`, flowID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -294,14 +295,14 @@ func (r *Runner) Recent(ctx context.Context, flowID int64, limit int) ([]Summary
 
 // Get returns one run with its steps. The caller decides what of them the reader may see.
 func (r *Runner) Get(ctx context.Context, id string) (Summary, []Step, error) {
-	s, err := scan(r.db.QueryRowContext(ctx, columns+` WHERE id = ?`, id))
+	s, err := scan(r.db.QueryRowContext(ctx, columns+` WHERE id = $1`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, nil, ErrNotFound
 	}
 	if err != nil {
 		return s, nil, err
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT step_id, kind, conn, status, latency_us, error, message FROM run_steps WHERE run_id = ? ORDER BY n`, id)
+	rows, err := r.db.QueryContext(ctx, `SELECT step_id, kind, conn, status, latency_us, error, message FROM run_steps WHERE run_id = $1 ORDER BY n`, id)
 	if err != nil {
 		return s, nil, err
 	}

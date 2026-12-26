@@ -40,7 +40,7 @@ func user(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io
 	if err != nil {
 		return err
 	}
-	db, err := store.Open(*dataDir)
+	db, err := store.FromEnv(*dataDir)
 	if err != nil {
 		return err
 	}

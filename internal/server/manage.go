@@ -83,7 +83,7 @@ func (s *Server) deleteConnection(w http.ResponseWriter, r *http.Request, sess s
 	s.record(r, sess.user, "connection.delete", name, nil)
 	// A new connection of the same name must not inherit them.
 	if s.db != nil {
-		if _, err := s.db.ExecContext(r.Context(), "DELETE FROM sources WHERE connection = ?", name); err != nil {
+		if _, err := s.db.ExecContext(r.Context(), "DELETE FROM sources WHERE connection = $1", name); err != nil {
 			s.fail(w, r, err)
 			return
 		}

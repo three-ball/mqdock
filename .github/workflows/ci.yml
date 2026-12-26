@@ -12,6 +12,13 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test # a database that lives as long as this job
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,6 +37,10 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
+      # The packages that keep data, again on PostgreSQL.
+      - run: go test -race -count=1 ./internal/store ./internal/auth ./internal/audit ./internal/registry ./internal/schema ./internal/server
+        env:
+          MQDOCK_TEST_POSTGRES: postgres://postgres:test@localhost:5432/postgres?sslmode=disable
 
   # Publishes ghcr.io/<owner>/<repo>, tagged with the branch or git tag and the commit.
   image:

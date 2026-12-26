@@ -16,7 +16,7 @@ import (
 	"github.com/three-ball/mqdock/internal/library"
 	"github.com/three-ball/mqdock/internal/runner"
 	"github.com/three-ball/mqdock/internal/schema"
-	"github.com/three-ball/mqdock/internal/store"
+	"github.com/three-ball/mqdock/internal/store/storetest"
 )
 
 // echoBroker hands every published message to every subscription.
@@ -48,11 +48,7 @@ func (e *echoBroker) Publish(_ context.Context, m broker.Message, _ broker.Publi
 }
 
 func TestTemplatesAndFlows(t *testing.T) {
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := storetest.Open(t)
 	runs, err := runner.New(db, runner.Keep, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -158,11 +154,7 @@ func TestTemplatesAndFlows(t *testing.T) {
 }
 
 func TestSavedSources(t *testing.T) {
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := storetest.Open(t)
 	e := newEnv(t, func(o *Options) { o.Connections, o.DB, o.Audit = testConnections(t), db, audit.New(db) })
 	viewer, editor := e.login("viewer"), e.login("editor")
 
@@ -204,11 +196,7 @@ func TestSavedSources(t *testing.T) {
 }
 
 func TestSavedViews(t *testing.T) {
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := storetest.Open(t)
 	e := newEnv(t, func(o *Options) { o.Connections, o.DB, o.Audit = testConnections(t), db, audit.New(db) })
 	viewer, editor := e.login("viewer"), e.login("editor")
 
@@ -250,11 +238,7 @@ func TestSavedViews(t *testing.T) {
 }
 
 func TestSchemas(t *testing.T) {
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := storetest.Open(t)
 	schemas, err := schema.Load(db)
 	if err != nil {
 		t.Fatal(err)

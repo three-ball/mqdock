@@ -5,15 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/three-ball/mqdock/internal/store"
+	"github.com/three-ball/mqdock/internal/store/storetest"
 )
 
 func TestLog(t *testing.T) {
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := storetest.Open(t)
 	l, ctx := New(db), context.Background()
 	for _, e := range []Entry{
 		{UserID: 1, Username: "lan", Action: "publish", Target: "emqx test/a", Detail: map[string]any{"size": 3}},

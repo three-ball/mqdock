@@ -1,6 +1,6 @@
 # Architecture
 
-One Go binary. `serve` runs the web UI (React, embedded) and its REST and server-sent events API, with SQLite in the data directory. `run`, `pub` and `tail` work from a terminal or CI and need neither.
+One Go binary. `serve` runs the web UI (React, embedded) and its REST and server-sent events API, with SQLite in the data directory, or PostgreSQL when `MQDOCK_DB_*` names a server. `run`, `pub` and `tail` work from a terminal or CI and need neither.
 
 ## Packages
 
@@ -52,6 +52,10 @@ The screen for a flow run asks `GET /api/runs/{id}` every 500 ms instead.
 
 Editors upload `.proto` files, then give a connection and topic pattern a message type, and may name `bytes` fields that hold a second message (a TR-369 record holds a `usp.Msg`). Files are compiled from memory, so an import cannot reach the disk. The server decodes what it receives, for the live view and for flows run in the UI; the bytes stay as they came, so Hex and "Publish a copy" are unchanged. `mqdock run` does not decode, and publishing from JSON to Protobuf is not built.
 
+## Database
+
+The same queries run on SQLite and PostgreSQL: parameters are written `$1`, which both take. The two schemas are separate lists of migrations (`internal/store`), and a change goes into both. `nocase` is SQLite's own and, on PostgreSQL, an ICU collation the first migration creates. Tests use PostgreSQL when `MQDOCK_TEST_POSTGRES` holds a `postgres://` URL.
+
 ## Not built
 
-Single sign-on (OIDC), load tests, scheduled flows, Redis Streams and Cluster, Postgres and more than one replica.
+Single sign-on (OIDC), load tests, scheduled flows, Redis Streams and Cluster, and more than one replica.

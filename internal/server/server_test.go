@@ -11,7 +11,7 @@ import (
 
 	"github.com/three-ball/mqdock/internal/audit"
 	"github.com/three-ball/mqdock/internal/auth"
-	"github.com/three-ball/mqdock/internal/store"
+	"github.com/three-ball/mqdock/internal/store/storetest"
 )
 
 const pw = "correct horse battery"
@@ -25,11 +25,7 @@ type env struct {
 // newEnv is a server with one user per role, named after it.
 func newEnv(t *testing.T, set func(*Options)) *env {
 	t.Helper()
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
+	db := storetest.Open(t)
 	a := auth.New(db)
 	for _, role := range []string{"viewer", "editor", "admin"} {
 		if _, err := a.Create(context.Background(), role, pw, role); err != nil {

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite" // the "sqlite" driver, pure Go
 )
@@ -108,6 +109,12 @@ var migrations = []string{
 		nested     TEXT NOT NULL, -- JSON: bytes fields that hold another message
 		UNIQUE (connection, pattern)
 	)`,
+}
+
+// Text makes s storable: PostgreSQL takes neither NUL nor bytes that are not UTF-8, and
+// an entry that holds what a stranger or a broker sent must not be lost for it.
+func Text(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
 }
 
 // Open opens dir/mqdock.db, creating both, readable by the owner only.

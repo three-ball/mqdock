@@ -124,7 +124,7 @@ func (s *Server) saveView(w http.ResponseWriter, r *http.Request, sess session) 
 	}
 	sources, err := json.Marshal(in.Sources)
 	if err == nil {
-		err = s.db.QueryRowContext(r.Context(), `INSERT INTO views (name, sources) VALUES (?, ?)
+		err = s.db.QueryRowContext(r.Context(), `INSERT INTO views (name, sources) VALUES ($1, $2)
 			ON CONFLICT (name) DO UPDATE SET name = excluded.name, sources = excluded.sources
 			RETURNING id`, in.Name, string(sources)).Scan(&in.ID)
 	}
@@ -147,7 +147,7 @@ func (s *Server) deleteView(w http.ResponseWriter, r *http.Request, sess session
 				// A view the user cannot see is not theirs to delete.
 				if v.ID == id && s.sees(sess.user.Policy(), v) {
 					name = v.Name
-					_, err = s.db.ExecContext(r.Context(), "DELETE FROM views WHERE id = ?", id)
+					_, err = s.db.ExecContext(r.Context(), "DELETE FROM views WHERE id = $1", id)
 					break
 				}
 			}

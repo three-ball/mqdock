@@ -12,7 +12,7 @@ import (
 
 	"github.com/three-ball/mqdock/internal/config"
 	"github.com/three-ball/mqdock/internal/secret"
-	"github.com/three-ball/mqdock/internal/store"
+	"github.com/three-ball/mqdock/internal/store/storetest"
 )
 
 func key(t *testing.T, fill byte) *secret.Key {
@@ -38,12 +38,7 @@ func input() Input {
 
 func TestSaveAndReload(t *testing.T) {
 	ctx := context.Background()
-	dir := t.TempDir()
-	db, err := store.Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := storetest.Open(t)
 	file := []*config.Connection{{Name: "from-file", Kind: config.Kafka, Brokers: []string{"a:1"}}}
 	open := func(k *secret.Key) *Registry {
 		r, err := New(ctx, Options{DB: db, File: file, Key: k, NoKey: "no key"})
@@ -134,11 +129,7 @@ func TestSaveAndReload(t *testing.T) {
 }
 
 func TestRefused(t *testing.T) {
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := storetest.Open(t)
 	r, err := New(context.Background(), Options{DB: db, Key: key(t, 1), Hosts: []string{"*.test", "10.0.0.0/8"}})
 	if err != nil {
 		t.Fatal(err)

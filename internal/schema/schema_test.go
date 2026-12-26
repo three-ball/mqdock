@@ -12,7 +12,7 @@ import (
 
 	"github.com/three-ball/mqdock/internal/broker"
 	"github.com/three-ball/mqdock/internal/config"
-	"github.com/three-ball/mqdock/internal/store"
+	"github.com/three-ball/mqdock/internal/store/storetest"
 )
 
 // The shape of TR-369: an envelope with a oneof, whose bytes hold a second message.
@@ -56,11 +56,7 @@ func encode(t *testing.T, s *Store, name, text string) []byte {
 
 func TestDecodeEnvelope(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := storetest.Open(t)
 	s, err := Load(db)
 	if err != nil {
 		t.Fatal(err)

@@ -211,7 +211,7 @@ func (r *Registry) Create(ctx context.Context, in Input) (*config.Connection, er
 	if err != nil {
 		return nil, err
 	}
-	return s.conn, r.save(ctx, s, `INSERT INTO connections (config, secret, name) VALUES (?, ?, ?)`)
+	return s.conn, r.save(ctx, s, `INSERT INTO connections (config, secret, name) VALUES ($1, $2, $3)`)
 }
 
 // Update replaces a saved connection. Its name and kind stay.
@@ -230,7 +230,7 @@ func (r *Registry) Update(ctx context.Context, name string, in Input) (*config.C
 	if err != nil {
 		return nil, err
 	}
-	return s.conn, r.save(ctx, s, `UPDATE connections SET config = ?, secret = ? WHERE name = ?`)
+	return s.conn, r.save(ctx, s, `UPDATE connections SET config = $1, secret = $2 WHERE name = $3`)
 }
 
 // Delete removes a saved connection. It needs no key.
@@ -240,7 +240,7 @@ func (r *Registry) Delete(ctx context.Context, name string) error {
 	if _, err := r.editable(name); err != nil {
 		return err
 	}
-	if _, err := r.db.ExecContext(ctx, `DELETE FROM connections WHERE name = ?`, name); err != nil {
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM connections WHERE name = $1`, name); err != nil {
 		return err
 	}
 	delete(r.ui, name)
@@ -467,7 +467,7 @@ func Rotate(ctx context.Context, db *sql.DB, from, to *secret.Key) (int, error) 
 		if err != nil {
 			return 0, fmt.Errorf("connection %q: %w", x.name, err)
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE connections SET secret = ? WHERE name = ?`, to.Seal(plain, context), x.name); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE connections SET secret = $1 WHERE name = $2`, to.Seal(plain, context), x.name); err != nil {
 			return 0, err
 		}
 	}

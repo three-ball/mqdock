@@ -72,7 +72,7 @@ func (s *Shelf) List(ctx context.Context) ([]Item, error) {
 
 func (s *Shelf) get(ctx context.Context, column string, value any) (Item, error) {
 	var i Item
-	err := s.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT id, name, %s FROM %s WHERE %s = ?`, s.column, s.table, column), value).
+	err := s.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT id, name, %s FROM %s WHERE %s = $1`, s.column, s.table, column), value).
 		Scan(&i.ID, &i.Name, &i.Text)
 	if errors.Is(err, sql.ErrNoRows) {
 		return i, ErrNotFound
@@ -103,19 +103,15 @@ func (s *Shelf) Save(ctx context.Context, i Item) (Item, error) {
 		return i, err
 	}
 	if i.ID == 0 {
-		res, err := s.db.ExecContext(ctx, fmt.Sprintf(`INSERT INTO %s (name, %s) VALUES (?, ?)`, s.table, s.column), i.Name, i.Text)
-		if err != nil {
-			return i, err
-		}
-		i.ID, err = res.LastInsertId()
+		err := s.db.QueryRowContext(ctx, fmt.Sprintf(`INSERT INTO %s (name, %s) VALUES ($1, $2) RETURNING id`, s.table, s.column), i.Name, i.Text).Scan(&i.ID)
 		return i, err
 	}
-	return i, s.found(s.db.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET name = ?, %s = ? WHERE id = ?`, s.table, s.column), i.Name, i.Text, i.ID))
+	return i, s.found(s.db.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET name = $1, %s = $2 WHERE id = $3`, s.table, s.column), i.Name, i.Text, i.ID))
 }
 
 // Delete removes one, and of a flow also its history.
 func (s *Shelf) Delete(ctx context.Context, id int64) error {
-	return s.found(s.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, s.table), id))
+	return s.found(s.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = $1`, s.table), id))
 }
 
 // found turns a statement that touched no row into ErrNotFound.

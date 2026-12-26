@@ -1,24 +1,22 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/three-ball/mqdock/internal/store"
+	"github.com/three-ball/mqdock/internal/store/storetest"
 )
 
 func open(t *testing.T) *Service {
 	t.Helper()
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
+	db := storetest.Open(t)
 	return New(db)
 }
 
@@ -96,7 +94,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal("session check")
 	}
 	var plain int
-	s.db.QueryRow("SELECT count(*) FROM sessions WHERE id_hash = ?", []byte(a)).Scan(&plain)
+	s.db.QueryRow("SELECT count(*) FROM sessions WHERE id_hash = $1", []byte(a)).Scan(&plain)
 	if plain != 0 {
 		t.Error("the token is stored as is")
 	}
@@ -155,5 +153,49 @@ func TestLockout(t *testing.T) {
 	}
 	if _, _, err := s.Login(ctx, "lan", pw, "c"); !errors.Is(err, ErrLocked) {
 		t.Error("address not locked:", err)
+	}
+}
+
+// Two admins demoting each other at the same moment must leave one. SQLite has one
+// connection, so only PostgreSQL can run the two side by side.
+func TestLastAdminAtOnce(t *testing.T) {
+	if os.Getenv("MQDOCK_TEST_POSTGRES") == "" {
+		t.Skip("MQDOCK_TEST_POSTGRES is not set")
+	}
+	ctx := context.Background()
+	db := storetest.Open(t)
+	s := New(db)
+	var ids []int64
+	for _, n := range []string{"a", "b"} {
+		u, err := s.Create(ctx, n, "a long password", "admin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, u.ID)
+	}
+	// Ending the sessions is each change's last step: held here, both have made their check.
+	hold, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold.Rollback()
+	if _, err := hold.Exec("LOCK TABLE sessions"); err != nil {
+		t.Fatal(err)
+	}
+	viewer := "viewer"
+	results := make(chan error, len(ids))
+	for _, id := range ids {
+		go func() {
+			_, err := s.Update(ctx, id, Change{Role: &viewer})
+			results <- err
+		}()
+	}
+	time.Sleep(500 * time.Millisecond)
+	if err := hold.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	first, second := <-results, <-results
+	if (first == nil) == (second == nil) || !errors.Is(cmp.Or(first, second), ErrLastAdmin) {
+		t.Fatalf("one change should pass and one be refused: %v, %v", first, second)
 	}
 }

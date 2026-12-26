@@ -269,7 +269,7 @@ func (s *Store) Upload(ctx context.Context, add map[string]string) error {
 	}
 	defer tx.Rollback()
 	for name, source := range add {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO protos (name, source) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET source = excluded.source", name, source); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO protos (name, source) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET source = excluded.source", name, source); err != nil {
 			return err
 		}
 	}
@@ -290,7 +290,7 @@ func (s *Store) Remove(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM protos WHERE name = ?", name); err != nil {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM protos WHERE name = $1", name); err != nil {
 		return err
 	}
 	s.files, s.types = files, types
@@ -313,7 +313,7 @@ func (s *Store) Save(ctx context.Context, d Decoder) (Decoder, error) {
 	}
 	nested, err := json.Marshal(d.Nested)
 	if err == nil {
-		err = s.db.QueryRowContext(ctx, `INSERT INTO decoders (connection, pattern, type, nested) VALUES (?, ?, ?, ?)
+		err = s.db.QueryRowContext(ctx, `INSERT INTO decoders (connection, pattern, type, nested) VALUES ($1, $2, $3, $4)
 			ON CONFLICT (connection, pattern) DO UPDATE SET type = excluded.type, nested = excluded.nested
 			RETURNING id`, d.Connection, d.Pattern, d.Type, string(nested)).Scan(&d.ID)
 	}
@@ -332,7 +332,7 @@ func (s *Store) Save(ctx context.Context, d Decoder) (Decoder, error) {
 func (s *Store) Delete(ctx context.Context, id int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM decoders WHERE id = ?", id); err != nil {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM decoders WHERE id = $1", id); err != nil {
 		return err
 	}
 	s.decoders = slices.DeleteFunc(s.decoders, func(d Decoder) bool { return d.ID == id })

@@ -42,7 +42,9 @@
 - Đọc rule của EMQX và tự vẽ đường đi của message (giải quyết tận gốc việc sắp thứ tự cột).
 
 ## Chưa lên kế hoạch
-Flow chạy theo lịch, Redis Streams và Cluster, Postgres và nhiều replica.
+Flow chạy theo lịch, Redis Streams và Cluster, nhiều replica.
+
+PostgreSQL (đợt 1, một pod) đã làm. Đợt 2: chạy nhiều pod (pod tự chuyển tiếp request về pod giữ luồng, hỏi database mỗi giây để biết thay đổi, không dùng Redis hay LISTEN/NOTIFY).
 
 ## Hạn chế đã biết
 - Kafka: partition thêm sau khi đã subscribe thì không được đọc, thêm lại source là xong.

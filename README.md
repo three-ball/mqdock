@@ -78,13 +78,14 @@ docker run -d --name mqdock -p 127.0.0.1:8080:8080 \
 docker exec -it mqdock mqdock user create admin -role admin
 ```
 
-`serve` reads `connections.yaml` from the current directory. Users and the audit log are kept in the `mqdock-data` volume.
+`serve` reads `connections.yaml` from the current directory. Users and the audit log are kept in the `mqdock-data` volume, unless PostgreSQL is set up (below).
 
 | Variable | Meaning |
 |---|---|
 | `MQDOCK_LISTEN_ADDR` | Address of the UI. The binary listens on `127.0.0.1:8080`; the image on `0.0.0.0:8080`, so publish the port as you want it reached |
 | `MQDOCK_DATA_DIR` | Directory of the database (`/data` in the image) |
 | `MQDOCK_CONFIG` | Path of `connections.yaml` |
+| `MQDOCK_DB_HOST`, `MQDOCK_DB_USER`, `MQDOCK_DB_PASS`, `MQDOCK_DB_NAME` | Keep the data in PostgreSQL (below) |
 | `MQDOCK_VAR_*` | `{{env.NAME}}` in a template or a flow reads `MQDOCK_VAR_NAME`, and nothing else. Every editor can read these, so put no secret in them |
 | `MQDOCK_RUN_RETENTION` | How long the history of flow runs is kept (default `30d`) |
 | `ALL_PROXY`, `NO_PROXY` | A `socks5://` or `http://` proxy for MQTT connections, and the hosts that skip it. `HTTP_PROXY` and `HTTPS_PROXY` do not apply |
@@ -93,6 +94,23 @@ docker exec -it mqdock mqdock user create admin -role admin
 | `MQDOCK_ADMIN_USER`, `MQDOCK_ADMIN_PASSWORD_FILE` | Create the first admin at start, on an empty database |
 | `MQDOCK_TLS_CERT_FILE`, `MQDOCK_TLS_KEY_FILE` | Serve HTTPS |
 | `MQDOCK_SECURE_COOKIE` | Set it behind a reverse proxy that ends TLS. The proxy must pass the `Host` header through |
+
+### PostgreSQL
+
+By default everything mqdock keeps is in one SQLite file in the data directory. Set all four of these and it uses PostgreSQL 16 or later instead, and needs no volume:
+
+```bash
+MQDOCK_DB_HOST=db.example:5432          # the port may be left out
+MQDOCK_DB_USER=mqdock
+MQDOCK_DB_PASS=...                      # from your secret store
+MQDOCK_DB_NAME=mqdock
+```
+
+The database must exist, and the user must be able to create tables in it (being its owner is enough). mqdock creates and upgrades the tables when it starts, and `mqdock user create` and `rotate-key` follow the same variables. If only some are set, or the server cannot be reached, mqdock exits; it does not fall back to SQLite. TLS follows `PGSSLMODE`, which by default is `prefer`: encrypted when the server offers it, without checking its certificate.
+
+- **Run one mqdock per database.** Live views and running flows are held in the process.
+- Nothing is copied from SQLite: an instance moved to PostgreSQL starts empty.
+- The master key is still a file, and is still needed for saved connections.
 
 ### Connections made in the UI
 

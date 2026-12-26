@@ -86,7 +86,7 @@ func (s *Server) saveSource(w http.ResponseWriter, r *http.Request, sess session
 		return
 	}
 	if err == nil {
-		err = s.db.QueryRowContext(r.Context(), `INSERT INTO sources (connection, topic, start, filter) VALUES (?, ?, ?, ?)
+		err = s.db.QueryRowContext(r.Context(), `INSERT INTO sources (connection, topic, start, filter) VALUES ($1, $2, $3, $4)
 			ON CONFLICT (connection, topic) DO UPDATE SET start = excluded.start, filter = excluded.filter
 			RETURNING id`, c.Name, in.Topic, in.From, in.Filter).Scan(&in.ID)
 	}
@@ -103,7 +103,7 @@ func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request, sess sessi
 	id, err := pathID(r)
 	var v savedSource
 	if err == nil {
-		err = s.db.QueryRowContext(r.Context(), "DELETE FROM sources WHERE id = ? RETURNING connection, topic", id).Scan(&v.Connection, &v.Topic)
+		err = s.db.QueryRowContext(r.Context(), "DELETE FROM sources WHERE id = $1 RETURNING connection, topic", id).Scan(&v.Connection, &v.Topic)
 	}
 	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, library.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "no such saved source")

@@ -53,7 +53,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	db, err := store.Open(*dataDir)
+	db, err := store.FromEnv(*dataDir)
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func rotateKey(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	if err != nil {
 		return fmt.Errorf("-new-key-file: %w", err)
 	}
-	db, err := store.Open(*dataDir)
+	db, err := store.FromEnv(*dataDir)
 	if err != nil {
 		return err
 	}

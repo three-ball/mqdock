@@ -80,16 +80,16 @@ func (s *Service) Create(ctx context.Context, name, password, role string) (User
 	if err := errors.Join(checkRole(role), checkPassword(password)); err != nil {
 		return User{}, err
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)
-		ON CONFLICT (username) DO NOTHING`, name, hashPassword(password), role)
+	u := User{Username: name, Role: role}
+	err := s.db.QueryRowContext(ctx, `INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3)
+		ON CONFLICT (username) DO NOTHING RETURNING id`, name, hashPassword(password), role).Scan(&u.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrExists
+	}
 	if err != nil {
 		return User{}, err
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return User{}, cmpErr(err, ErrExists)
-	}
-	id, err := res.LastInsertId()
-	return User{ID: id, Username: name, Role: role}, err
+	return u, nil
 }
 
 func cmpErr(err, fallback error) error {
@@ -154,8 +154,13 @@ func (s *Service) Update(ctx context.Context, id int64, c Change) (User, error) 
 		return User{}, err
 	}
 	defer tx.Rollback()
+	// Changes nothing, but holds the user and every admin until the end, so that two changes
+	// at once cannot each count the other as the admin that remains.
+	if _, err := tx.ExecContext(ctx, "UPDATE users SET role = role WHERE role = 'admin' OR id = $1", id); err != nil {
+		return User{}, err
+	}
 	u := User{ID: id}
-	err = tx.QueryRowContext(ctx, "SELECT username, role, disabled FROM users WHERE id = ?", id).Scan(&u.Username, &u.Role, &u.Disabled)
+	err = tx.QueryRowContext(ctx, "SELECT username, role, disabled FROM users WHERE id = $1", id).Scan(&u.Username, &u.Role, &u.Disabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -174,18 +179,18 @@ func (s *Service) Update(ctx context.Context, id int64, c Change) (User, error) 
 	}
 	if wasAdmin && (u.Role != "admin" || u.Disabled) {
 		var others int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM users WHERE role = 'admin' AND disabled = 0 AND id <> ?", id).Scan(&others); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM users WHERE role = 'admin' AND NOT disabled AND id <> $1", id).Scan(&others); err != nil {
 			return User{}, err
 		}
 		if others == 0 {
 			return User{}, ErrLastAdmin
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE users SET role = ?, disabled = ?,
-		password_hash = CASE WHEN ? = '' THEN password_hash ELSE ? END WHERE id = ?`, u.Role, u.Disabled, hash, hash, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET role = $1, disabled = $2,
+		password_hash = CASE WHEN $3 = '' THEN password_hash ELSE $3 END WHERE id = $4`, u.Role, u.Disabled, hash, id); err != nil {
 		return User{}, err
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", id); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = $1", id); err != nil {
 		return User{}, err
 	}
 	return u, tx.Commit()
@@ -204,8 +209,11 @@ func (s *Service) Login(ctx context.Context, name, password, addr string) (token
 		return "", User{}, ErrLocked
 	}
 	var hash string
-	err = s.db.QueryRowContext(ctx, "SELECT id, username, role, disabled, password_hash FROM users WHERE username = ?", name).
-		Scan(&u.ID, &u.Username, &u.Role, &u.Disabled, &hash)
+	err = sql.ErrNoRows // a name that no user can have is not asked for
+	if username.MatchString(name) {
+		err = s.db.QueryRowContext(ctx, "SELECT id, username, role, disabled, password_hash FROM users WHERE username = $1", name).
+			Scan(&u.ID, &u.Username, &u.Role, &u.Disabled, &hash)
+	}
 	found := err == nil
 	if errors.Is(err, sql.ErrNoRows) {
 		hash = noUser
@@ -221,18 +229,30 @@ func (s *Service) Login(ctx context.Context, name, password, addr string) (token
 	s.limit.reset(nameKey)
 	s.limit.forgive(addrKey)
 	token = rand.Text()
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", now.Unix()); err != nil {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= $1", now.Unix()); err != nil {
 		return "", User{}, err
 	}
-	// The user may have been disabled while the password was being checked.
-	res, err := s.db.ExecContext(ctx, `INSERT INTO sessions (id_hash, user_id, expires_at)
-		SELECT ?, id, ? FROM users WHERE id = ? AND disabled = 0 AND password_hash = ?`,
+	// The user may have been disabled while the password was being checked. Locking the row
+	// first waits for a change that is under way.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", User{}, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "UPDATE users SET role = role WHERE id = $1", u.ID); err != nil {
+		return "", User{}, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO sessions (id_hash, user_id, expires_at)
+		SELECT $1, id, $2 FROM users WHERE id = $3 AND NOT disabled AND password_hash = $4`,
 		sum(token), now.Add(SessionTTL).Unix(), u.ID, hash)
 	if err != nil {
 		return "", User{}, err
 	}
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return "", User{}, cmpErr(err, ErrBadLogin)
+	}
+	if err := tx.Commit(); err != nil {
+		return "", User{}, err
 	}
 	return token, u, nil
 }
@@ -243,7 +263,7 @@ func (s *Service) Session(ctx context.Context, token string) (User, time.Time, e
 	var expires int64
 	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.role, u.disabled, s.expires_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.id_hash = ? AND s.expires_at > ? AND u.disabled = 0`, sum(token), s.now().Unix()).
+		WHERE s.id_hash = $1 AND s.expires_at > $2 AND NOT u.disabled`, sum(token), s.now().Unix()).
 		Scan(&u.ID, &u.Username, &u.Role, &u.Disabled, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, time.Time{}, ErrNoSession
@@ -256,7 +276,7 @@ func (s *Service) Session(ctx context.Context, token string) (User, time.Time, e
 
 // Logout ends the session of a token.
 func (s *Service) Logout(ctx context.Context, token string) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE id_hash = ?", sum(token))
+	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE id_hash = $1", sum(token))
 	return err
 }
 
