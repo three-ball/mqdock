@@ -1,5 +1,7 @@
 # mqdock
 
+[![CI](https://github.com/three-ball/mqdock/actions/workflows/ci.yml/badge.svg)](https://github.com/three-ball/mqdock/actions/workflows/ci.yml)
+
 A self-hosted web client for MQTT, Kafka and Redis pub/sub. Your team opens one page to publish and watch messages, and to follow one message as it moves from broker to broker.
 
 > **Early development.** The web UI and the command line work for MQTT 5, MQTT 3.1.1, Kafka and Redis (one server, not Cluster or Sentinel). Single sign-on is not built yet (see the roadmap).
@@ -8,6 +10,15 @@ A self-hosted web client for MQTT, Kafka and Redis pub/sub. Your team opens one 
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
   <img src="docs/images/workspace-light.png" alt="The mqdock workspace: an MQTT topic and a Kafka topic side by side on one time line, one device ID followed from the first to the second, and the details of the selected message">
 </picture>
+
+## What it does
+
+- **One time line.** Watch up to eight MQTT topics, Kafka topics and Redis channels side by side. Order the columns by hand or by the way a message travelled.
+- **Follow a message.** Search for an ID to see where it appeared and when, then make a test flow from that path.
+- **Publish** from the browser or from saved templates, only to the topics a connection allows.
+- **Test the path.** Flows publish a message and say what must arrive in MQTT, Kafka or Redis, and how fast.
+- **Read Protobuf.** Upload `.proto` files to see payloads as JSON, including a message packed inside another one.
+- **Share with a team.** Saved sources and views, three roles, an audit log, and broker connections stored encrypted.
 
 ## Quick start
 
@@ -59,13 +70,15 @@ The ports are open on your machine only: web 8080, MQTT 1883, Kafka 29092, Redis
 
 ## Run the web UI
 
+Images are published to `ghcr.io/three-ball/mqdock` for `linux/amd64`. The tag `main` follows the main branch; `sha-<commit>` stays on one build.
+
 ```bash
 docker run -d --name mqdock -p 127.0.0.1:8080:8080 \
-  -v "$PWD:/work:ro" -v mqdock-data:/data mqdock:dev serve
+  -v "$PWD:/work:ro" -v mqdock-data:/data ghcr.io/three-ball/mqdock:main serve
 docker exec -it mqdock mqdock user create admin -role admin
 ```
 
-The image is the one the quick start built. `serve` reads `connections.yaml` from the current directory. Users and the audit log are kept in the `mqdock-data` volume.
+`serve` reads `connections.yaml` from the current directory. Users and the audit log are kept in the `mqdock-data` volume.
 
 | Variable | Meaning |
 |---|---|
@@ -93,6 +106,10 @@ Point `MQDOCK_MASTER_KEY_FILE` at it. Passwords, certificates and client keys ar
 
 The key file must be readable by the user mqdock runs as, which is UID 65532 in the image.
 
+### Protobuf
+
+On the **Schemas** screen, editors upload `.proto` files, then give a connection and topic pattern a message type. A `bytes` field that holds a second message can be named too. The live view and flows run in the UI then work on the decoded JSON; the bytes themselves are not changed. `mqdock run` does not decode, and publishing from JSON to Protobuf is not built yet.
+
 ### Templates and flows
 
 <picture>
@@ -112,10 +129,10 @@ mqdock pub <connection> <topic>     publish one message
 mqdock tail <connection> <topic>    print messages until Ctrl+C
 ```
 
-`-h` after a command lists its flags. Each command reads `connections.yaml` from the current directory, or the file given with `-config` or `MQDOCK_CONFIG`. Without Go, use the image that the quick start built, in the directory that holds your files:
+`-h` after a command lists its flags. Each command reads `connections.yaml` from the current directory, or the file given with `-config` or `MQDOCK_CONFIG`. Without Go, use the image, in the directory that holds your files:
 
 ```bash
-docker run --rm -v "$PWD:/work:ro" mqdock:dev run flow.yaml
+docker run --rm -v "$PWD:/work:ro" ghcr.io/three-ball/mqdock:main run flow.yaml
 ```
 
 Inside the container, `localhost` is the container itself. For a broker on your own machine, add `--network host` (Linux).
